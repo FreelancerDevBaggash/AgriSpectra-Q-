@@ -44,6 +44,11 @@ from pathlib import Path
 from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
 
+try:
+    from .dual_sensor_runs import register_dual_sensor_api
+except ImportError:
+    from dual_sensor_runs import register_dual_sensor_api
+
 # ── Paths ─────────────────────────────────────────────────────────────────────
 ROOT    = Path(__file__).resolve().parents[2]        # project root
 ENGINE  = ROOT / "backend" / "engine" / "live_matrix_engine.py"
@@ -115,6 +120,11 @@ LOCK = threading.Lock()
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES  # Flask hard limit
 CORS(app)  # Allow cross-origin requests from the Next.js dev server
+
+# ── Dual-sensor upload Blueprint ──────────────────────────────────────────────
+# Adds /api/experiments/upload, /api/experiments/{run_id},
+# and /api/experiments/{run_id}/files/{path}. Existing /api/upload is untouched.
+register_dual_sensor_api(app)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

@@ -182,20 +182,27 @@ export default function ResearchPage() {
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-100 border border-purple-300 text-xs font-bold text-purple-800 tracking-wide">
               PLANET TANAGER — SCIENTIFIC EXPERIMENT
             </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-700">
+              5 Independent Experiments · Nov 28 2026
+            </span>
           </div>
           <h2 className="text-lg font-semibold text-surface-900 mb-3">Separate Scientific Experiment Track</h2>
-          <p className="text-sm text-surface-500 mb-5 leading-relaxed max-w-2xl">
-            This experiment processes a real Planet Tanager hyperspectral HDF5 scene and evaluates a reproducible
-            workflow for relative spectral-anomaly prioritisation, ambiguity analysis, and geospatial integrity.
-            The output is a research and inspection-prioritisation signal, not an agricultural diagnosis.
-          </p>
+
+          {/* Mandatory TRUST label */}
+          <div className="mb-5 inline-flex items-start gap-2 rounded-lg bg-purple-50 border border-purple-200 px-4 py-3 text-xs text-purple-800 max-w-2xl">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="flex-shrink-0 mt-0.5 text-purple-600" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <span>
+              <strong>Proposed TRUST-inspired</strong> — new independent implementation, not the original TRUST program.
+              Agreement metrics measure ranking concordance between two unsupervised methods — not agricultural accuracy.
+            </span>
+          </div>
 
           {/* Tanager validation status — MUST NOT be hidden */}
           <div className="grid sm:grid-cols-3 gap-3 mb-5">
             {[
-              { label: 'Geospatial integrity', status: 'PASS',    color: 'bg-green-50 border-green-300 text-green-800' },
+              { label: 'Geospatial integrity',         status: 'PASS',    color: 'bg-green-50 border-green-300 text-green-800' },
               { label: 'Independent scene validation', status: 'BLOCKED', color: 'bg-gold-50 border-gold-300 text-gold-800' },
-              { label: 'Cross-sensor consistency',    status: 'BLOCKED', color: 'bg-gold-50 border-gold-300 text-gold-800' },
+              { label: 'Cross-sensor consistency',     status: 'BLOCKED', color: 'bg-gold-50 border-gold-300 text-gold-800' },
             ].map(({ label, status, color }) => (
               <div key={label} className={`border rounded-lg p-4 ${color}`}>
                 <div className="text-xs font-bold tracking-widest mb-1">{status}</div>
@@ -204,66 +211,69 @@ export default function ResearchPage() {
             ))}
           </div>
 
-          {/* Geospatial integrity metrics */}
+          {/* Key numbers from independent validation */}
           <div className="bg-white border border-surface-200 rounded-lg p-5 mb-5">
-            <p className="text-xs font-semibold text-surface-500 uppercase tracking-wide mb-3">
-              Geospatial integrity result — corrected 128-zone output
+            <p className="text-xs font-semibold text-surface-500 uppercase tracking-wide mb-4">
+              Key numbers — 5-experiment independent validation (Nov 28 2026)
             </p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
               {[
-                { label: 'Zones checked',   value: '128' },
-                { label: 'False positives', value: '0'   },
-                { label: 'False negatives', value: '0'   },
-                { label: 'IoU / F1 / Precision / Recall', value: '1.0' },
-              ].map(({ label, value }) => (
+                { label: 'Scene A valid cells',     value: '418,485', note: 'corrected from prior 209,243' },
+                { label: 'Scene B valid cells',     value: '422,519', note: 'EPSG:32721 · 71.67% valid' },
+                { label: 'P95 IoU Scene A',         value: '13.30%',  note: 'Proposed TRUST vs Live Matrix' },
+                { label: 'P95 IoU Scene B',         value: '33.70%',  note: 'Proposed TRUST vs Live Matrix' },
+                { label: 'Live Matrix zones (B)',   value: '124',     note: 'retained after ≥9 px filter' },
+                { label: 'Tile normalisation IoU',  value: '0.123',   note: 'vs baseline when disabled — most sensitive factor' },
+                { label: 'Seed stability IoU',      value: '≥0.998',  note: 'very stable across seeds' },
+                { label: 'Tile-256 IoU',            value: '0.354',   note: 'vs tile-128 baseline (Scene A)' },
+              ].map(({ label, value, note }) => (
                 <div key={label}>
                   <div className="text-xl font-bold text-surface-900 tabular-nums">{value}</div>
                   <div className="text-xs text-surface-500 mt-0.5">{label}</div>
+                  <div className="text-[10px] text-surface-400 mt-0.5 italic">{note}</div>
                 </div>
               ))}
             </div>
             <p className="text-xs text-surface-400 italic leading-relaxed">
-              These metrics validate raster-to-vector representation for the tested scene.
-              They are not agricultural ground-truth accuracy.
+              IoU/Jaccard measures agreement between two relative anomaly rankings.
+              Neither algorithm has ground-truth labels — these are not agricultural accuracy figures.
             </p>
           </div>
 
-          {/* Tanager scene metadata */}
-          <div className="bg-white border border-surface-200 rounded-lg p-5 mb-5">
-            <p className="text-xs font-semibold text-surface-500 uppercase tracking-wide mb-3">Scene provenance</p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-1.5 text-xs">
-              {[
-                { k: 'Scene ID',       v: '20250501_143138_87_4001' },
-                { k: 'Dimensions',     v: '426 × 752 × 784' },
-                { k: 'CRS',            v: 'EPSG:32721' },
-                { k: 'Good bands',     v: '352 / 426' },
-                { k: 'Valid pixels',   v: '71.67%' },
-                { k: 'Source',         v: 'Google Drive supplied HDF5' },
-              ].map(({ k, v }) => (
-                <div key={k}>
-                  <span className="text-surface-400">{k} </span>
-                  <strong className="text-surface-700 font-mono">{v}</strong>
-                </div>
-              ))}
-            </div>
+          {/* Scene provenance — both scenes */}
+          <div className="grid sm:grid-cols-2 gap-4 mb-5">
+            {[
+              { title: 'Scene B (primary)', id: '20250501_143138_87_4001', crs: 'EPSG:32721', bands: '352 / 426', pixels: '422,519 (71.67%)', product: 'Surface reflectance', border: 'border-purple-200 bg-purple-50/30' },
+              { title: 'Scene A (comparison)', id: '20250504_030711_32_4001', crs: 'EPSG:32650', bands: '354 / 426', pixels: '418,485 (79.57%)', product: 'TOA radiance', border: 'border-surface-200 bg-white' },
+            ].map(({ title, id, crs, bands, pixels, product, border }) => (
+              <div key={id} className={`border rounded-lg p-4 ${border}`}>
+                <p className="text-xs font-bold text-surface-500 uppercase tracking-wide mb-2">{title}</p>
+                {[['Scene ID', id], ['CRS', crs], ['Valid bands', bands], ['Valid pixels', pixels], ['Product', product]].map(([k, v]) => (
+                  <div key={k} className="flex items-baseline justify-between gap-1 text-xs py-0.5">
+                    <span className="text-surface-400">{k}</span>
+                    <code className="font-mono text-surface-700 text-right">{v}</code>
+                  </div>
+                ))}
+              </div>
+            ))}
           </div>
 
-          <div className="flex items-start gap-3 bg-gold-50 border border-gold-200 rounded-lg p-4">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-gold-600 flex-shrink-0 mt-0.5">
+          <div className="flex items-start gap-3 bg-gold-50 border border-gold-200 rounded-lg p-4 mb-4">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-gold-600 flex-shrink-0 mt-0.5" aria-hidden="true">
               <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
               <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
             </svg>
             <p className="text-xs text-surface-600 leading-relaxed">
-              Planet Tanager results are a separate experiment track. Geospatial integrity metrics validate
-              raster-to-vector representation for the tested scene — they are not agricultural ground-truth accuracy.
-              Independent-scene and cross-sensor validations remain blocked until distinct documented data are available.
+              No field observations, disease labels, or crop-type ground truth exist for either scene.
+              All zones are relative spectral-anomaly candidates for inspection prioritisation only.
+              Independent-scene and cross-sensor validations remain blocked.
             </p>
           </div>
 
           <div className="mt-4">
             <Link href="/tanager" className="btn-outline inline-flex items-center gap-2 text-sm">
-              View full Tanager experiment
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              View full Tanager experiment (all 5 validation tables)
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
             </Link>
           </div>
         </section>

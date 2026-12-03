@@ -24,3 +24,6 @@ xgboost==3.4.1
 pandas==3.0.6
 matplotlib==3.11.2
 seaborn==0.13.2
+
+# Dual-sensor upload (Planet Tanager HDF5 processing — dual_sensor_runs.py + proposed_trust_inspired_reproducible.py)
+h5py>=3.10,<4

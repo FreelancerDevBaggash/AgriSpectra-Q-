@@ -25,6 +25,7 @@ const SCIENCE_LINKS = [
   { href: '/research',         label: 'Research & Evidence', desc: 'Protocol, limitations, scientific basis'  },
   { href: '/tanager',          label: 'Tanager Experiment',  desc: 'Planet Tanager hyperspectral TRUST track' },
   { href: '/technology',       label: 'Technology Stack',    desc: 'Architecture, quantum layer, pipeline'    },
+  { href: '/sensor-upload',    label: 'Upload a scene',      desc: 'Upload EnMAP GeoTIFF or Planet Tanager HDF5' },
 ]
 
 // ── Mobile nav — flat list of all destinations
