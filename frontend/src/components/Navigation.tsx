@@ -154,29 +154,51 @@ export default function Navigation() {
                 aria-label="Science navigation"
                 className="absolute top-full right-0 mt-1 w-72 bg-white border border-surface-200 rounded-lg shadow-panel overflow-hidden animate-fade-up-sm"
               >
-                {SCIENCE_LINKS.map(({ href, label, desc }) => (
-                  <Link
-                    key={href}
-                    href={href}
-                    role="menuitem"
-                    aria-current={isActive(href) ? 'page' : undefined}
-                    className={`flex flex-col px-4 py-3 transition-colors border-b border-surface-50 last:border-0 ${
-                      isActive(href)
-                        ? 'bg-primary-50 text-primary-700'
-                        : 'hover:bg-surface-50 text-surface-700 hover:text-surface-900'
-                    }`}
-                  >
-                    <span className="text-sm font-medium">{label}</span>
-                    <span className="text-xs text-surface-400 mt-0.5">{desc}</span>
-                  </Link>
-                ))}
+                {SCIENCE_LINKS.map(({ href, label, desc }) => {
+                  const isUpload = href === '/sensor-upload'
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      role="menuitem"
+                      aria-current={isActive(href) ? 'page' : undefined}
+                      className={`flex flex-col px-4 py-3 transition-colors border-b border-surface-50 last:border-0 ${
+                        isUpload
+                          ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-b-emerald-100'
+                          : isActive(href)
+                          ? 'bg-primary-50 text-primary-700'
+                          : 'hover:bg-surface-50 text-surface-700 hover:text-surface-900'
+                      }`}
+                    >
+                      <span className={`text-sm font-medium ${isUpload ? 'font-semibold' : ''}`}>
+                        {isUpload && (
+                          <svg className="inline-block mr-1.5 mb-0.5" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+                          </svg>
+                        )}
+                        {label}
+                      </span>
+                      <span className={`text-xs mt-0.5 ${isUpload ? 'text-emerald-600' : 'text-surface-400'}`}>{desc}</span>
+                    </Link>
+                  )
+                })}
               </div>
             )}
           </div>
         </nav>
 
-        {/* Right CTA — single Run Analysis button only, no duplicate indicator */}
-        <div className="hidden md:flex items-center gap-3">
+        {/* Right CTAs */}
+        <div className="hidden md:flex items-center gap-2">
+          <Link
+            href="/sensor-upload"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold border border-emerald-600/40 bg-emerald-500/8 text-emerald-700 hover:bg-emerald-500/15 hover:border-emerald-600/60 transition-all"
+            aria-label="Upload a hyperspectral scene for analysis"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            Upload Scene
+          </Link>
           <Link
             href="/intelligence"
             className="btn-primary text-sm gap-1.5"
