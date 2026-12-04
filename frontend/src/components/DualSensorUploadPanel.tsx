@@ -868,24 +868,48 @@ export default function DualSensorUploadPanel() {
     patch({ file: candidate })
   }
 
-  /* Upload + run */
+  /* Upload + run
+   *
+   * Prod server (prod.agrispectra-q.cloud) is SYNCHRONOUS:
+   *   POST /api/upload  →  returns {run_id, status:"completed", ...} in one response.
+   * We therefore check accepted.status and skip the processing stage when done.
+   * If status is not yet "completed" (e.g. a future async deployment), we fall
+   * through to the polling loop via usePoll as usual.
+   */
   async function runUpload(sensorId: SensorId) {
-    const state       = sensorId === 'enmap' ? enmapState : tanagerState
-    const patch       = sensorId === 'enmap' ? patchEnmap : patchTanager
+    const state        = sensorId === 'enmap' ? enmapState : tanagerState
+    const patch        = sensorId === 'enmap' ? patchEnmap : patchTanager
     const uploadRefRef = sensorId === 'enmap' ? enmapUploadRef : tanagerUploadRef
     if (!state.file || state.stage === 'uploading' || state.stage === 'processing') return
 
-    patch({ error: null, run: null, geojson: null, stage: 'uploading' })
+    patch({ error: null, run: null, geojson: null, stage: 'uploading', progress: null })
     const handle = uploadScene(sensorId, state.file, prog => patch({ progress: prog }))
     uploadRefRef.current = handle
 
     try {
       const accepted = await handle.promise
+
+      // Prod returns completed immediately — no polling needed in that case
+      if (accepted.status === 'completed' || accepted.status === 'failed') {
+        patch({ stage: 'processing', progress: null })
+        // Fetch the full run summary to populate zones + artifacts
+        const full = await getExperiment(accepted.run_id, undefined, sensorId)
+        patch({ run: full })
+        if (accepted.status === 'failed' || full.status === 'failed') {
+          patch({ stage: 'error', error: full.error ?? 'Processing failed.' })
+        } else {
+          patch({ stage: 'done' })
+        }
+        return
+      }
+
+      // Async path (dual_sensor Blueprint): status is "queued"
       patch({ stage: 'processing', progress: null })
-      const first = await getExperiment(accepted.run_id)
+      const first = await getExperiment(accepted.run_id, undefined, sensorId)
       patch({ run: first })
       if (first.status === 'completed') patch({ stage: 'done' })
       else if (first.status === 'failed') patch({ stage: 'error', error: first.error ?? 'Processing failed.' })
+      // Otherwise usePoll will take over
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'AbortError') {
         patch({ stage: 'idle', error: 'Upload cancelled. You may retry.' })
@@ -900,22 +924,23 @@ export default function DualSensorUploadPanel() {
     }
   }
 
-  /* Poll for completion */
+  /* Poll for completion (async path only — prod is sync so this usually no-ops) */
   function usePoll(state: SensorRunState, patch: (p: Partial<SensorRunState>) => void) {
     useEffect(() => {
       if (!state.run?.run_id || state.run.status === 'completed' || state.run.status === 'failed') return
+      const sensorId = state.run.sensor
       let active = true
       const poll = async () => {
         while (active) {
           await new Promise(r => setTimeout(r, POLL_MS))
           if (!active) return
           try {
-            const latest = await getExperiment(state.run!.run_id)
+            const latest = await getExperiment(state.run!.run_id, undefined, sensorId)
             if (!active) return
             patch({ run: latest })
             if (latest.status === 'completed') { patch({ stage: 'done' }); return }
             if (latest.status === 'failed')    { patch({ stage: 'error', error: latest.error ?? 'Failed.' }); return }
-          } catch { /* retry */ }
+          } catch { /* network hiccup — retry next tick */ }
         }
       }
       void poll()
@@ -926,7 +951,7 @@ export default function DualSensorUploadPanel() {
   usePoll(enmapState, patchEnmap)
   usePoll(tanagerState, patchTanager)
 
-  /* Load GeoJSON */
+  /* Load GeoJSON — also extracts zone rows from feature properties so the sidebar list is populated */
   function useGeoLoad(state: SensorRunState, patch: (p: Partial<SensorRunState>) => void) {
     useEffect(() => {
       const geoArt = state.run ? findArtifact(state.run, 'zones.geojson') : undefined
@@ -934,7 +959,36 @@ export default function DualSensorUploadPanel() {
       let active = true
       patch({ loadingGeo: true })
       getGeoJson(state.run.run_id, geoArt)
-        .then(v => { if (active) patch({ geojson: v }) })
+        .then(fc => {
+          if (!active) return
+          patch({ geojson: fc })
+          // If the run has no zones yet, extract them from GeoJSON feature properties.
+          // The engine writes the full zone dict as each feature's properties.
+          if (!state.run?.zones?.length && fc.features.length) {
+            const zonesFromGeo = fc.features
+              .filter(f => f.properties && f.properties.zone_id)
+              .map((f, i) => {
+                const p = f.properties as Record<string, unknown>
+                return {
+                  zone_id:           String(p.zone_id ?? `zone-${i + 1}`),
+                  rank:              Number(p.priority_rank ?? p.rank ?? i + 1),
+                  priority_rank:     Number(p.priority_rank ?? p.rank ?? i + 1),
+                  priority_category: String(p.priority_category ?? 'HIGH PRIORITY'),
+                  mean_risk:         Number(p.mean_risk ?? 0),
+                  max_risk:          Number(p.max_risk ?? p.mean_risk ?? 0),
+                  pixel_count:       Number(p.pixel_count ?? 0),
+                  approx_area_m2:    Number(p.approx_area_m2 ?? 0),
+                  recommendation:    String(p.recommendation ?? ''),
+                  centroid_lon:      Number(p.centroid_lon ?? 0),
+                  centroid_lat:      Number(p.centroid_lat ?? 0),
+                  threshold_type:    p.threshold_type ? String(p.threshold_type) : undefined,
+                }
+              })
+            // Sort by priority_rank ascending (rank 1 = highest priority first)
+            zonesFromGeo.sort((a, b) => a.priority_rank - b.priority_rank)
+            patch({ run: { ...state.run!, zones: zonesFromGeo } })
+          }
+        })
         .catch(e => { if (active) patch({ error: e instanceof Error ? e.message : 'Failed to load zone geometry.' }) })
         .finally(() => { if (active) patch({ loadingGeo: false }) })
       return () => { active = false }
