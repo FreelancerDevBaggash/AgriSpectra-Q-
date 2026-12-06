@@ -113,9 +113,13 @@ function httpErrorMessage(status: number, sensor: SensorId | null): string {
       : 'Planet Tanager requires an HDF5 (.h5/.hdf5) HDFEOS/HYP scene. Check the file and retry.'
     case 413: return `File exceeds the server limit (max ${formatBytes(MAX_FILE_BYTES)}). Choose a smaller scene.`
     case 415: return 'File extension does not match the selected sensor. Sensor selection kept — choose a file with the correct extension.'
-    case 422: return 'File structure is invalid or incomplete. Check band count and CRS, then retry.'
+    case 422: return sensor === 'planet_tanager'
+      ? 'File structure invalid: Planet Tanager requires an HDF5 file with HDFEOS/GRIDS/HYP structure, valid band data, and epsg_code. Check the file and retry.'
+      : 'File structure invalid: the spectral engine requires at least 32 bands. Check the file is not truncated and retry.'
     case 404: return 'Run not found on the server. It may have expired — retry the upload.'
+    case 429: return 'The analysis queue is currently full. Wait a moment for the previous run to complete, then retry.'
     case 500: return 'The analysis worker encountered an error. Note the Run ID and contact support if it persists.'
+    case 503: return 'The analysis worker could not be started. The server may be overloaded — retry in a few seconds.'
     default:  return `Server returned HTTP ${status}. Check your connection and retry.`
   }
 }
@@ -567,7 +571,10 @@ function ArtifactRow({ artifact }: { artifact: RunArtifact }) {
       <div className="flex items-center gap-2 min-w-0">
         <span className="chip shrink-0">{ext}</span>
         <span className="truncate text-xs text-surface-700">{artifact.name}</span>
-        <span className="shrink-0 text-[11px] text-surface-400">{formatBytes(artifact.size_bytes)}</span>
+        {/* Only show size when known — prod server doesn't return file sizes in the manifest */}
+        {artifact.size_bytes > 0 && (
+          <span className="shrink-0 text-[11px] text-surface-400">{formatBytes(artifact.size_bytes)}</span>
+        )}
       </div>
       <a href={artifactHref(artifact)} download={artifact.name} className="btn-outline text-xs px-2.5 py-1 gap-1 shrink-0">
         <Download className="h-3 w-3" /> Download
@@ -765,14 +772,16 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
             {/* Provenance */}
             {activeTab === 'provenance' && (
               <div className="space-y-3">
-                {[
-                  { label: 'Run ID',   value: run.run_id,            mono: true },
-                  { label: 'Sensor',   value: run.sensor === 'enmap' ? 'EnMAP' : 'Planet Tanager' },
-                  run.scene_id   && { label: 'Scene',   value: run.scene_id },
-                  run.created_at && { label: 'Created', value: run.created_at },
-                  run.updated_at && { label: 'Updated', value: run.updated_at },
-                ].filter(Boolean).map((item, i) => {
-                  const { label, value, mono } = item as { label: string; value: string; mono?: boolean }
+                {([
+                  { label: 'Run ID',   value: run.run_id,            mono: true  },
+                  { label: 'Sensor',   value: run.sensor === 'enmap' ? 'EnMAP' : 'Planet Tanager', mono: false },
+                  run.scene_id   ? { label: 'Scene',   value: run.scene_id,   mono: false } : null,
+                  run.created_at ? { label: 'Created', value: run.created_at, mono: false } : null,
+                  run.updated_at ? { label: 'Updated', value: run.updated_at, mono: false } : null,
+                ] as Array<{ label: string; value: string; mono: boolean } | null>)
+                  .filter((item): item is { label: string; value: string; mono: boolean } => item !== null)
+                  .map((item, i) => {
+                  const { label, value, mono } = item
                   return (
                     <div key={i}>
                       <p className="text-[10px] font-bold uppercase tracking-widest text-surface-400">{label}</p>
@@ -1344,10 +1353,10 @@ export default function DualSensorUploadPanel() {
                     <span className="font-mono text-[10px] text-primary-400 truncate">· {enmapState.run?.run_id}</span>
                     <span className="ml-auto text-xs font-semibold text-primary-600">{enmapState.run?.zones?.length ?? 0} zones</span>
                   </div>
-                  {enmapState.geojson ? (
+                  {enmapState.geojson && enmapState.run ? (
                     <ZoneMap
-                      geojson={enmapState.geojson} zones={toMapZones(enmapState.run?.zones)}
-                      runId={enmapState.run!.run_id} scene={enmapState.run!.scene_id ?? enmapState.run!.run_id}
+                      geojson={enmapState.geojson} zones={toMapZones(enmapState.run.zones)}
+                      runId={enmapState.run.run_id} scene={enmapState.run.scene_id ?? enmapState.run.run_id}
                       height={400} externalSelectedId={enmapZoneId}
                       onZoneSelect={z => { setEnmapZone(z); if (z) setEnmapZoneId(z.zone_id) }}
                     />
@@ -1365,10 +1374,10 @@ export default function DualSensorUploadPanel() {
                     <span className="font-mono text-[10px] text-teal-400 truncate">· {tanagerState.run?.run_id}</span>
                     <span className="ml-auto text-xs font-semibold text-teal-600">{tanagerState.run?.zones?.length ?? 0} zones</span>
                   </div>
-                  {tanagerState.geojson ? (
+                  {tanagerState.geojson && tanagerState.run ? (
                     <ZoneMap
-                      geojson={tanagerState.geojson} zones={toMapZones(tanagerState.run?.zones)}
-                      runId={tanagerState.run!.run_id} scene={tanagerState.run!.scene_id ?? tanagerState.run!.run_id}
+                      geojson={tanagerState.geojson} zones={toMapZones(tanagerState.run.zones)}
+                      runId={tanagerState.run.run_id} scene={tanagerState.run.scene_id ?? tanagerState.run.run_id}
                       height={400} externalSelectedId={tanagerZoneId}
                       onZoneSelect={z => { setTanagerZone(z); if (z) setTanagerZoneId(z.zone_id) }}
                     />

@@ -305,6 +305,29 @@ def upload():
         save_path.unlink(missing_ok=True)
         return jsonify({"error": "Uploaded file is empty."}), 400
 
+    # ── Validate band count before queuing engine ─────────────────────────────
+    # Accept any multispectral/hyperspectral GeoTIFF with at least 32 bands
+    # The engine will adaptively select 32 evenly-spaced bands from whatever is available
+    try:
+        import rasterio  # type: ignore
+        with rasterio.open(save_path) as _ds:
+            _band_count = _ds.count
+        if _band_count < 32:
+            save_path.unlink(missing_ok=True)
+            return jsonify({
+                "error": (
+                    f"The spectral engine requires at least 32 bands for analysis; "
+                    f"uploaded file has {_band_count} band{'s' if _band_count != 1 else ''}. "
+                    "Please upload a hyperspectral or multispectral GeoTIFF with sufficient spectral coverage."
+                )
+            }), 422
+    except Exception as _ve:
+        # rasterio not installed or unreadable file — let the engine report the error
+        err_str = str(_ve)
+        if "band" in err_str.lower() or "count" in err_str.lower() or "range" in err_str.lower():
+            save_path.unlink(missing_ok=True)
+            return jsonify({"error": f"File validation failed: {err_str}"}), 422
+
     run_id      = f"AGRQ-LIVE-API-{uuid.uuid4().hex[:8]}"
     run_dir     = OUT / run_id
     run_dir.mkdir(parents=True, exist_ok=True)

@@ -160,8 +160,8 @@ def _validate_file(sensor: str, path: Path) -> dict[str, Any]:
                 raise ValueError("Affine transform في GeoTIFF غير صالح أو غير محدود.")
             if abs(ds.transform.b) > 1e-12 or abs(ds.transform.d) > 1e-12:
                 raise ValueError("محرك EnMAP الحالي لا يدعم GeoTIFF ذا دوران/محاور مائلة.")
-            if ds.count != 224:
-                raise ValueError(f"محرك EnMAP الحالي يتطلب GeoTIFF من 224 حزمة؛ الملف يحوي {ds.count}.")
+            if ds.count < 32:
+                raise ValueError(f"المحرك الطيفي يتطلب 32 حزمة على الأقل؛ الملف يحوي {ds.count} حزمة فقط.")
             if ds.width < 1 or ds.height < 1:
                 raise ValueError("أبعاد GeoTIFF غير صالحة.")
             if ds.width * ds.height > MAX_SCENE_PIXELS:

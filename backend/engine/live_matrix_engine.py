@@ -69,7 +69,8 @@ SCENES = {
     "scene_03":               RAW / "scene_03.TIF",
 }
 
-# 32 evenly-spaced band indices across 224 EnMAP bands
+# Default: 32 evenly-spaced band indices across 224 EnMAP bands
+# This is updated dynamically in process() based on actual band count
 BANDS = np.linspace(0, 223, 32, dtype=int)
 
 
@@ -103,14 +104,18 @@ def process(name: str, path: Path, run_dir: Path) -> dict:
         transform = ds.transform
         crs       = str(ds.crs)
 
-        # ── Pass 1: online mean/variance over 32 bands ──
+        # Adapt band selection to actual band count
+        # Select 32 evenly-spaced bands from whatever is available
+        actual_bands = np.linspace(0, C - 1, min(32, C), dtype=int)
+        
+        # ── Pass 1: online mean/variance over selected bands ──
         n    = 0
-        mean = np.zeros(len(BANDS), float)
-        M2   = np.zeros(len(BANDS), float)
+        mean = np.zeros(len(actual_bands), float)
+        M2   = np.zeros(len(actual_bands), float)
         valid_count = 0
 
         for _, win in ds.block_windows(1):
-            a  = ds.read(indexes=(BANDS + 1).tolist(), window=win).astype("float32")
+            a  = ds.read(indexes=(actual_bands + 1).tolist(), window=win).astype("float32")
             ok = np.all(np.isfinite(a), axis=0)
             if nodata is not None:
                 ok &= ~np.isclose(a[0], nodata)
@@ -131,7 +136,7 @@ def process(name: str, path: Path, run_dir: Path) -> dict:
         valid = np.zeros((H, W), bool)
 
         for _, win in ds.block_windows(1):
-            a  = ds.read(indexes=(BANDS + 1).tolist(), window=win).astype("float32")
+            a  = ds.read(indexes=(actual_bands + 1).tolist(), window=win).astype("float32")
             ok = np.all(np.isfinite(a), axis=0)
             if nodata is not None:
                 ok &= ~np.isclose(a[0], nodata)
@@ -258,8 +263,9 @@ def process(name: str, path: Path, run_dir: Path) -> dict:
                     # Skip bands where all pixels were NoData (val is NaN)
                     if not np.isfinite(val):
                         continue
-                    ref = float(mean[list(BANDS).index(min(BANDS, key=lambda q: abs(q - (b - 1))))]) \
-                        if (b - 1) in BANDS else None
+                    # Find closest matching band from our selected bands for reference
+                    ref = float(mean[list(actual_bands).index(min(actual_bands, key=lambda q: abs(q - (b - 1))))]) \
+                        if (b - 1) in actual_bands else None
                     evidence.append({
                         "zone_id":                      zid,
                         "priority_rank":                rank,
@@ -306,6 +312,7 @@ def process(name: str, path: Path, run_dir: Path) -> dict:
             "source":             str(path),
             "dimensions":         [H, W],
             "bands":              C,
+            "bands_analyzed":     len(actual_bands),
             "resolution_m":       abs(transform.a),
             "valid_pixels":       valid_count,
             "total_pixels":       H * W,
@@ -321,7 +328,7 @@ def process(name: str, path: Path, run_dir: Path) -> dict:
         (out_dir / "scene_statistics.json").write_text(json.dumps(scene_stats, indent=2, default=float))
         (out_dir / "metrics.json").write_text(json.dumps({
             "engine":          "windowed spectral anomaly matrix",
-            "risk_definition": "RMS standardised deviation over 32 actual EnMAP bands",
+            "risk_definition": f"RMS standardised deviation over {len(actual_bands)} selected bands",
             "models":          "spectral anomaly proxy; AgriSpectra-Q benchmark is frozen separately",
             "zone_count":      len(zones),
         }, indent=2))
