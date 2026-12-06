@@ -65,7 +65,7 @@ UPLOADS = ROOT / "results" / "uploads"
 UPLOADS.mkdir(parents=True, exist_ok=True)
 OUT.mkdir(parents=True, exist_ok=True)
 
-ALLOWED_GEOTIFF_EXTS = {".tif", ".tiff", ".geotiff"}
+ALLOWED_GEOTIFF_EXTS = {".tif", ".tiff", ".geotiff", ".h5", ".hdf", ".hdf5"}
 MAX_UPLOAD_BYTES     = 2 * 1024 * 1024 * 1024   # 2 GB
 STREAM_CHUNK         = 1 * 1024 * 1024           # 1 MB
 
@@ -286,7 +286,7 @@ def upload():
 
     ext = Path(f.filename).suffix.lower()
     if ext not in ALLOWED_GEOTIFF_EXTS:
-        return jsonify({"error": f"Unsupported file type '{ext}'. Please upload a GeoTIFF (.tif / .tiff)."}), 400
+        return jsonify({"error": f"Unsupported file type '{ext}'. Please upload a GeoTIFF (.tif/.tiff) or HDF5 (.h5/.hdf5)."}), 400
 
     uid       = uuid.uuid4().hex[:12]
     safe_stem = "".join(c if c.isalnum() or c in "-_." else "_" for c in Path(f.filename).stem)[:64]
@@ -628,6 +628,19 @@ def independent_reference(rid: str, reference_id: str):
     if not scene:
         return jsonify({"error": "scene is required for multi-scene runs"}), 400
     return jsonify(get_reference(ROOT, rid, scene, reference_id))
+
+
+# ── Register dual-sensor blueprint for Tanager + EnMAP uploads ───────────────
+try:
+    import sys as _bp_sys
+    _backend_api_dir = str(ROOT / "backend" / "api")
+    if _backend_api_dir not in _bp_sys.path:
+        _bp_sys.path.insert(0, _backend_api_dir)
+    from dual_sensor_runs import dual_sensor_api
+    app.register_blueprint(dual_sensor_api)
+    print("✅ Dual-sensor API (Tanager + EnMAP) registered at /api/experiments/*")
+except ImportError as e:
+    print(f"⚠️  Dual-sensor API not available: {e}")
 
 
 # ── Entry-point ───────────────────────────────────────────────────────────────
