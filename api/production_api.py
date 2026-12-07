@@ -61,9 +61,11 @@ except ImportError:
 ROOT    = Path(__file__).resolve().parents[1]
 ENGINE  = ROOT / "backend" / "engine" / "live_matrix_engine.py"
 OUT     = ROOT / "results" / "live_matrix"
+DUAL_SENSOR_DIR = ROOT / "results" / "sensor_uploads"
 UPLOADS = ROOT / "results" / "uploads"
 UPLOADS.mkdir(parents=True, exist_ok=True)
 OUT.mkdir(parents=True, exist_ok=True)
+DUAL_SENSOR_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_GEOTIFF_EXTS = {".tif", ".tiff", ".geotiff", ".h5", ".hdf", ".hdf5"}
 MAX_UPLOAD_BYTES     = 2 * 1024 * 1024 * 1024   # 2 GB
@@ -79,6 +81,24 @@ ALLOWED_FILES = {
 RUNS:   dict[str, dict]            = {}
 ABORTS: dict[str, threading.Event] = {}
 LOCK = threading.Lock()
+
+
+def _find_run_dir(run_id: str) -> tuple[Path | None, str]:
+    """
+    Find run directory in either EnMAP (live_matrix) or Tanager (sensor_uploads).
+    Returns: (path, sensor_type) or (None, '')
+    """
+    # Check EnMAP first
+    enmap_path = OUT / run_id
+    if enmap_path.exists():
+        return enmap_path, "enmap"
+    
+    # Check Tanager
+    tanager_path = DUAL_SENSOR_DIR / run_id
+    if tanager_path.exists():
+        return tanager_path, "planet_tanager"
+    
+    return None, ""
 
 # ── Admin key (set via env var AGRQ_ADMIN_KEY) ────────────────────────────────
 import os as _os
@@ -194,8 +214,8 @@ def _run_engine_async(run_id: str, run_dir: Path, tif_path: Path,
 
 
 def csv_index(run_id: str, filename: str):
-    run_path = OUT / run_id
-    if not run_path.exists():
+    run_path, sensor = _find_run_dir(run_id)
+    if not run_path:
         return jsonify({"error": "run not found"}), 404
     files = []
     for scene_dir in sorted(p for p in run_path.iterdir() if p.is_dir()):
@@ -453,10 +473,19 @@ def get_run(rid: str):
         mem = RUNS.get(rid)
     if mem and mem.get("status") == "processing":
         return jsonify(mem)
+    
+    # Check EnMAP runs (live_matrix)
     summary = OUT / rid / "run_summary.json"
-    if not summary.exists():
-        return jsonify({"error": "run not found"}), 404
-    return app.response_class(summary.read_text(), mimetype="application/json")
+    if summary.exists():
+        return app.response_class(summary.read_text(), mimetype="application/json")
+    
+    # Check Tanager runs (sensor_uploads) - use status.json
+    dual_sensor_dir = ROOT / "results" / "sensor_uploads" / rid
+    status_json = dual_sensor_dir / "status.json"
+    if status_json.exists():
+        return app.response_class(status_json.read_text(), mimetype="application/json")
+    
+    return jsonify({"error": "run not found"}), 404
 
 
 @app.get("/api/runs/<rid>/zones")
@@ -476,18 +505,35 @@ def get_inspection(rid: str):
 
 @app.get("/api/runs/<rid>/report")
 def get_report(rid: str):
-    summary = OUT / rid / "run_summary.json"
-    if not summary.exists():
+    run_path, sensor = _find_run_dir(rid)
+    if not run_path:
         return jsonify({"error": "run not found"}), 404
-    return send_file(summary, mimetype="application/json",
-                     as_attachment=True, download_name=f"{rid}_report.json")
+    
+    # For EnMAP: run_summary.json
+    summary = run_path / "run_summary.json"
+    if summary.exists():
+        return send_file(summary, mimetype="application/json",
+                         as_attachment=True, download_name=f"{rid}_report.json")
+    
+    # For Tanager: status.json
+    status = run_path / "status.json"
+    if status.exists():
+        return send_file(status, mimetype="application/json",
+                         as_attachment=True, download_name=f"{rid}_status.json")
+    
+    return jsonify({"error": "report not found"}), 404
 
 
 @app.route("/api/runs/<rid>/files/<scene>/<filename>", methods=["GET", "HEAD"])
 def get_file(rid: str, scene: str, filename: str):
     if filename not in ALLOWED_FILES:
         return jsonify({"error": "file not permitted"}), 400
-    target = OUT / rid / scene / filename
+    
+    run_path, sensor = _find_run_dir(rid)
+    if not run_path:
+        return jsonify({"error": "run not found"}), 404
+    
+    target = run_path / scene / filename
     if not target.exists():
         return jsonify({"error": "file not found"}), 404
     if request.method == "HEAD":
@@ -578,12 +624,21 @@ def admin_list_runs():
     if auth_err:
         return auth_err
     runs = []
-    for d in sorted(OUT.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-        if not d.is_dir():
+    
+    # Include both EnMAP and Tanager runs
+    for directory in [OUT, DUAL_SENSOR_DIR]:
+        if not directory.exists():
             continue
-        info = _run_info(d)
-        if info:
-            runs.append(info)
+        for d in sorted(directory.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+            if not d.is_dir():
+                continue
+            info = _run_info(d)
+            if info:
+                runs.append(info)
+    
+    # Sort all runs by modified time
+    runs.sort(key=lambda r: r.get("modified", ""), reverse=True)
+    
     total_kb = sum(r["disk_kb"] for r in runs)
     return jsonify({"runs": runs, "total_runs": len(runs), "total_disk_kb": round(total_kb, 1)})
 
@@ -597,10 +652,12 @@ def admin_delete_run(run_id: str):
     import re
     if not re.match(r'^AGRQ-[A-Za-z0-9_-]+$', run_id):
         return jsonify({"error": "invalid run_id"}), 400
-    run_dir = OUT / run_id
-    if not run_dir.exists():
+    
+    run_path, sensor = _find_run_dir(run_id)
+    if not run_path:
         return jsonify({"error": "run not found"}), 404
-    shutil.rmtree(run_dir)
+    
+    shutil.rmtree(run_path)
     with LOCK:
         RUNS.pop(run_id, None)
         ABORTS.pop(run_id, None)
@@ -610,7 +667,7 @@ def admin_delete_run(run_id: str):
 @app.get("/api/admin/live-runs")
 def admin_list_live_runs():
     """
-    List all completed runs in results/live_matrix/ with scene metadata.
+    List all completed runs in results/live_matrix/ AND results/sensor_uploads/ with scene metadata.
     Used by the Admin panel to browse available runs for promotion to demo.
     Requires X-Admin-Key header.
     """
@@ -636,20 +693,36 @@ def admin_list_live_runs():
         }
 
     runs = []
-    if OUT.exists():
-        for run_dir in sorted(OUT.iterdir(), key=lambda d: d.stat().st_mtime, reverse=True):
+    
+    # Check both EnMAP and Tanager directories
+    for base_dir in [OUT, DUAL_SENSOR_DIR]:
+        if not base_dir.exists():
+            continue
+            
+        for run_dir in sorted(base_dir.iterdir(), key=lambda d: d.stat().st_mtime, reverse=True):
             if not run_dir.is_dir():
                 continue
+                
+            # Try EnMAP format (run_summary.json)
             summary_path = run_dir / "run_summary.json"
-            if not summary_path.exists():
-                continue
-            try:
-                summary = json.loads(summary_path.read_text())
-            except Exception:
-                continue
+            if summary_path.exists():
+                try:
+                    summary = json.loads(summary_path.read_text())
+                except Exception:
+                    continue
+            # Try Tanager format (status.json)
+            else:
+                status_path = run_dir / "status.json"
+                if not status_path.exists():
+                    continue
+                try:
+                    summary = json.loads(status_path.read_text())
+                except Exception:
+                    continue
+            
             scenes_info = [
                 s for s in (
-                    _scene_summary(d) for d in sorted(run_dir.iterdir()) if d.is_dir()
+                    _scene_summary(d) for d in sorted(run_dir.iterdir()) if d.is_dir() and not d.name.startswith("_")
                 ) if s
             ]
             if not scenes_info:
@@ -657,8 +730,9 @@ def admin_list_live_runs():
             total_bytes = sum(f.stat().st_size for f in run_dir.rglob("*") if f.is_file())
             runs.append({
                 "run_id":    run_dir.name,
+                "sensor":    summary.get("sensor", "enmap"),
                 "status":    summary.get("status", "unknown"),
-                "timestamp": summary.get("timestamp", ""),
+                "timestamp": summary.get("timestamp", summary.get("started_utc", "")),
                 "scenes":    scenes_info,
                 "disk_kb":   round(total_bytes / 1024, 1),
             })
@@ -675,10 +749,14 @@ def independent_references(rid: str):
         return jsonify({"error": "Independent-reference layer not installed."}), 503
     scene = request.args.get("scene")
     ref_root = ROOT / "results" / "independent_references" / rid
-    run_root = OUT / rid
+    
+    run_path, sensor = _find_run_dir(rid)
+    if not run_path:
+        return jsonify({"error": "run not found"}), 404
+    
     if not scene:
-        roots = [x for x in (ref_root, run_root) if x.exists()]
-        scenes = sorted({x.name for root in roots for x in root.iterdir() if x.is_dir()})
+        roots = [x for x in (ref_root, run_path) if x.exists()]
+        scenes = sorted({x.name for root in roots for x in root.iterdir() if x.is_dir() and not x.name.startswith("_")})
         scene = scenes[0] if len(scenes) == 1 else None
     if not scene:
         return jsonify({"error": "scene is required for multi-scene runs"}), 400
@@ -696,10 +774,14 @@ def independent_reference(rid: str, reference_id: str):
         return jsonify({"error": "Independent-reference layer not installed."}), 503
     scene = request.args.get("scene")
     ref_root = ROOT / "results" / "independent_references" / rid
-    run_root = OUT / rid
+    
+    run_path, sensor = _find_run_dir(rid)
+    if not run_path:
+        return jsonify({"error": "run not found"}), 404
+    
     if not scene:
-        roots = [x for x in (ref_root, run_root) if x.exists()]
-        scenes = sorted({x.name for root in roots for x in root.iterdir() if x.is_dir()})
+        roots = [x for x in (ref_root, run_path) if x.exists()]
+        scenes = sorted({x.name for root in roots for x in root.iterdir() if x.is_dir() and not x.name.startswith("_")})
         scene = scenes[0] if len(scenes) == 1 else None
     if not scene:
         return jsonify({"error": "scene is required for multi-scene runs"}), 400

@@ -200,7 +200,7 @@ def complete_upload():
             try:
                 from dual_sensor_runs import (
                     _validate_file, _run_dir, _atomic_json,
-                    JOB_SLOTS, _process_dual_sensor_async
+                    JOB_SLOTS, _process_run
                 )
                 
                 metadata_validation = _validate_file('planet_tanager', final_path)
@@ -218,6 +218,16 @@ def complete_upload():
                 input_path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(final_path), str(input_path))
                 
+                # Calculate SHA256
+                sha = hashlib.sha256()
+                with open(input_path, 'rb') as f:
+                    while True:
+                        chunk = f.read(8192)
+                        if not chunk:
+                            break
+                        sha.update(chunk)
+                sha256_hash = sha.hexdigest()
+                
                 _atomic_json(run_root / "status.json", {
                     "run_id": run_id,
                     "sensor": "planet_tanager",
@@ -226,12 +236,14 @@ def complete_upload():
                     "scene_id": scene_id,
                     "original_name": metadata['filename'],
                     "size_bytes": actual_size,
+                    "sha256": sha256_hash,
                     "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 })
                 
                 threading.Thread(
-                    target=_process_dual_sensor_async,
-                    args=(run_id, run_root, input_path, 'planet_tanager', scene_id),
+                    target=_process_run,
+                    args=(run_id, 'planet_tanager', input_path, scene_id, 
+                          metadata['filename'], sha256_hash, actual_size, metadata_validation),
                     daemon=True,
                     name=f"tanager-{run_id}"
                 ).start()
@@ -251,7 +263,20 @@ def complete_upload():
                 final_path.unlink(missing_ok=True)
                 return jsonify({"error": str(e)}), 500
         
-        # EnMAP GeoTIFF - standard processing
+        # EnMAP GeoTIFF - standard processing with validation
+        # Validate band count before starting
+        try:
+            import rasterio
+            with rasterio.open(final_path) as ds:
+                band_count = ds.count
+            if band_count < 32:
+                final_path.unlink(missing_ok=True)
+                return jsonify({
+                    "error": f"EnMAP requires at least 32 bands; file has {band_count} bands"
+                }), 422
+        except Exception as ve:
+            logging.warning(f"[CHUNKED] Rasterio validation skipped: {ve}")
+        
         run_id = f"AGRQ-LIVE-API-{uid}"
         run_dir = OUT / run_id
         run_dir.mkdir(parents=True, exist_ok=True)
