@@ -269,7 +269,7 @@ def analyse():
 @app.post("/api/upload")
 def upload():
     """
-    ASYNC upload endpoint.
+    ASYNC upload endpoint - supports both EnMAP and Tanager
     1. Validate extension.
     2. Stream file to disk (1 MB chunks — no RAM buffer).
     3. Register run_id as 'processing'.
@@ -284,6 +284,9 @@ def upload():
     if not f.filename:
         return jsonify({"error": "Empty filename."}), 400
 
+    # Check for sensor parameter (optional, for Tanager support)
+    sensor = request.form.get('sensor', 'enmap').lower()
+    
     ext = Path(f.filename).suffix.lower()
     if ext not in ALLOWED_GEOTIFF_EXTS:
         return jsonify({"error": f"Unsupported file type '{ext}'. Please upload a GeoTIFF (.tif/.tiff) or HDF5 (.h5/.hdf5)."}), 400
@@ -308,25 +311,40 @@ def upload():
     # ── Validate band count before queuing engine ─────────────────────────────
     # Accept any multispectral/hyperspectral GeoTIFF with at least 32 bands
     # The engine will adaptively select 32 evenly-spaced bands from whatever is available
-    try:
-        import rasterio  # type: ignore
-        with rasterio.open(save_path) as _ds:
-            _band_count = _ds.count
-        if _band_count < 32:
-            save_path.unlink(missing_ok=True)
-            return jsonify({
-                "error": (
-                    f"The spectral engine requires at least 32 bands for analysis; "
-                    f"uploaded file has {_band_count} band{'s' if _band_count != 1 else ''}. "
-                    "Please upload a hyperspectral or multispectral GeoTIFF with sufficient spectral coverage."
-                )
-            }), 422
-    except Exception as _ve:
-        # rasterio not installed or unreadable file — let the engine report the error
-        err_str = str(_ve)
-        if "band" in err_str.lower() or "count" in err_str.lower() or "range" in err_str.lower():
-            save_path.unlink(missing_ok=True)
-            return jsonify({"error": f"File validation failed: {err_str}"}), 422
+    # For HDF5 (Tanager), skip rasterio validation and let dual_sensor_runs handle it
+    if ext not in ['.h5', '.hdf', '.hdf5']:
+        try:
+            import rasterio  # type: ignore
+            with rasterio.open(save_path) as _ds:
+                _band_count = _ds.count
+            if _band_count < 32:
+                save_path.unlink(missing_ok=True)
+                return jsonify({
+                    "error": (
+                        f"The spectral engine requires at least 32 bands for analysis; "
+                        f"uploaded file has {_band_count} band{'s' if _band_count != 1 else ''}. "
+                        "Please upload a hyperspectral or multispectral GeoTIFF with sufficient spectral coverage."
+                    )
+                }), 422
+        except Exception as _ve:
+            # rasterio not installed or unreadable file — let the engine report the error
+            err_str = str(_ve)
+            if "band" in err_str.lower() or "count" in err_str.lower() or "range" in err_str.lower():
+                save_path.unlink(missing_ok=True)
+                return jsonify({"error": f"File validation failed: {err_str}"}), 422
+
+    # For Tanager HDF5, forward to dual_sensor_runs
+    if sensor == 'planet_tanager' and ext in ['.h5', '.hdf', '.hdf5']:
+        try:
+            import sys
+            _backend_api_dir = str(ROOT / "backend" / "api")
+            if _backend_api_dir not in sys.path:
+                sys.path.insert(0, _backend_api_dir)
+            from dual_sensor_runs import handle_tanager_upload
+            return handle_tanager_upload(save_path, f.filename, bytes_written)
+        except ImportError:
+            # Fallback: continue with standard processing
+            pass
 
     run_id      = f"AGRQ-LIVE-API-{uuid.uuid4().hex[:8]}"
     run_dir     = OUT / run_id

@@ -206,17 +206,14 @@ export function uploadScene(
 ): { promise: Promise<UploadedRun>; abort: () => void } {
   const xhr  = new XMLHttpRequest()
   const form = new FormData()
-  // The prod server uses field name 'file' only.
-  // We also send 'sensor' for forward-compat with the dual-sensor Blueprint.
+  // Use the working /api/upload endpoint for BOTH sensors
+  // The server now accepts an optional 'sensor' parameter
   form.append('sensor', sensor)
   form.append('file', file, file.name)
 
   const promise = new Promise<UploadedRun>((resolve, reject) => {
-    // Use different endpoints based on sensor type
-    // Tanager uses /api/experiments/upload (dual_sensor blueprint)
-    // EnMAP uses /api/upload (production_api legacy endpoint)
-    const endpoint = sensor === 'planet_tanager' ? '/api/experiments/upload' : '/api/upload'
-    xhr.open('POST', prodUrl(endpoint))
+    // Use the SAME endpoint for both - /api/upload works reliably
+    xhr.open('POST', prodUrl('/api/upload'))
     xhr.timeout = 0   // no client-side timeout — large files need time
 
     xhr.upload.onprogress = event => {
