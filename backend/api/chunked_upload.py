@@ -20,8 +20,13 @@ CHUNK_DIR.mkdir(parents=True, exist_ok=True)
 @chunked_api.post("/init")
 def init_upload():
     """Initialize chunked upload session"""
-    data = request.get_json()
+    try:
+        data = request.get_json(force=True)
+    except:
+        data = request.get_json()
+    
     if not data or 'filename' not in data or 'total_size' not in data or 'sensor' not in data:
+        logging.warning(f"[CHUNKED] Init failed: missing params. Got: {data}")
         return jsonify({"error": "Missing filename, total_size, or sensor"}), 400
     
     filename = secure_filename(data['filename'])
