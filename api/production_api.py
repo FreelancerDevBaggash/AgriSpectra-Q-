@@ -718,6 +718,18 @@ try:
 except ImportError as e:
     print(f"⚠️  Dual-sensor API not available: {e}")
 
+# Register chunked upload API
+try:
+    import sys as _chunk_sys
+    _backend_api_dir = str(ROOT / "backend" / "api")
+    if _backend_api_dir not in _chunk_sys.path:
+        _chunk_sys.path.insert(0, _backend_api_dir)
+    from chunked_upload import chunked_api
+    app.register_blueprint(chunked_api)
+    print("✅ Chunked upload API registered at /api/chunked/*")
+except ImportError as e:
+    print(f"⚠️  Chunked upload API not available: {e}")
+
 
 # ── Entry-point ───────────────────────────────────────────────────────────────
 
