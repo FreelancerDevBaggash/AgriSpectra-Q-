@@ -376,49 +376,69 @@ def _process_run(run_id: str, sensor: str, input_path: Path, scene_id: str,
 
 @dual_sensor_api.post("/upload")
 def upload_experiment():
+    # Log upload attempt
+    logging.info(f"[UPLOAD] New upload attempt - IP: {request.remote_addr}, Files: {list(request.files.keys())}, Form: {list(request.form.keys())}")
+    
     if set(request.files.keys()) != {"file"} or len(request.files.getlist("file")) != 1:
+        logging.warning(f"[UPLOAD] Invalid files field - got: {list(request.files.keys())}")
         return jsonify({"error": "أرفق ملفًا واحدًا فقط في الحقل file."}), 400
     if set(request.form.keys()) != {"sensor"}:
+        logging.warning(f"[UPLOAD] Invalid form fields - got: {list(request.form.keys())}")
         return jsonify({"error": "يجب إرسال حقل sensor فقط مع الملف."}), 400
     if not JOB_SLOTS.acquire(blocking=False):
+        logging.warning(f"[UPLOAD] Job queue full")
         return jsonify({"error": "طابور التحليل ممتلئ حاليًا؛ أعد المحاولة بعد اكتمال تشغيل آخر."}), 429
     sensor = (request.form.get("sensor") or "").strip().lower()
+    logging.info(f"[UPLOAD] Sensor: {sensor}")
+    
     if sensor not in EXTENSIONS:
         JOB_SLOTS.release()
+        logging.error(f"[UPLOAD] Invalid sensor: {sensor}")
         return jsonify({"error": "اختر نوع المستشعر: enmap أو planet_tanager."}), 400
     storage = request.files["file"]
     if not storage.filename:
         JOB_SLOTS.release()
+        logging.error(f"[UPLOAD] Empty filename")
         return jsonify({"error": "اسم الملف فارغ."}), 400
     original_name = _safe_user_file_name(storage.filename)
     ext = Path(original_name).suffix.lower()
+    logging.info(f"[UPLOAD] File: {original_name} ({ext}), Sensor: {sensor}")
+    
     if ext not in EXTENSIONS[sensor]:
         JOB_SLOTS.release()
+        logging.error(f"[UPLOAD] Extension mismatch - got {ext}, expected one of {EXTENSIONS[sensor]}")
         return jsonify({"error": f"امتداد الملف لا يطابق {sensor}; الصيغ المقبولة: {', '.join(sorted(EXTENSIONS[sensor]))}."}), 415
 
     run_id = f"AGRQ-{'ENMAP' if sensor == 'enmap' else 'TANAGER'}-{uuid.uuid4().hex[:12]}"
+    logging.info(f"[UPLOAD] Created run_id: {run_id}")
     run_root = _run_dir(run_id)
     input_path = run_root / "_private" / f"input{ext}"
     try:
+        logging.info(f"[UPLOAD] Starting file save to {input_path}")
         size, sha256 = _save_stream(storage, input_path)
+        logging.info(f"[UPLOAD] File saved: {size} bytes, SHA256: {sha256[:16]}...")
         input_metadata = _validate_file(sensor, input_path)
+        logging.info(f"[UPLOAD] Validation passed: {input_metadata}")
     except OverflowError as exc:
+        logging.error(f"[UPLOAD] File too large: {exc}")
         shutil.rmtree(run_root, ignore_errors=True)
         JOB_SLOTS.release()
         return jsonify({"error": str(exc)}), 413
     except ValueError as exc:
+        logging.error(f"[UPLOAD] Validation error: {exc}")
         shutil.rmtree(run_root, ignore_errors=True)
         JOB_SLOTS.release()
         return jsonify({"error": str(exc)}), 422
     except Exception as exc:
         shutil.rmtree(run_root, ignore_errors=True)
         JOB_SLOTS.release()
-        logging.exception("Upload validation failed")
+        logging.exception("[UPLOAD] Upload validation failed")
         return jsonify({"error": "تعذر التحقق من الملف. تحقق من سلامته ونوعه."}), 422
 
     scene_id = f"upload_{uuid.uuid4().hex[:8]}"
     if sensor == "planet_tanager":
         run_id = f"AGRQ-TANAGER-{run_id.rsplit('-', 1)[-1]}"
+    logging.info(f"[UPLOAD] Scene ID: {scene_id}, Final run_id: {run_id}")
     try:
         _atomic_json(run_root / "status.json", {
             "run_id": run_id, "sensor": sensor, "status": "queued",

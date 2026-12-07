@@ -212,7 +212,11 @@ export function uploadScene(
   form.append('file', file, file.name)
 
   const promise = new Promise<UploadedRun>((resolve, reject) => {
-    xhr.open('POST', prodUrl('/api/upload'))
+    // Use different endpoints based on sensor type
+    // Tanager uses /api/experiments/upload (dual_sensor blueprint)
+    // EnMAP uses /api/upload (production_api legacy endpoint)
+    const endpoint = sensor === 'planet_tanager' ? '/api/experiments/upload' : '/api/upload'
+    xhr.open('POST', prodUrl(endpoint))
     xhr.timeout = 0   // no client-side timeout — large files need time
 
     xhr.upload.onprogress = event => {
@@ -223,8 +227,18 @@ export function uploadScene(
       })
     }
 
-    xhr.onerror = () =>
-      reject(new Error('Could not reach the analysis server. Check your connection and retry.'))
+    xhr.onerror = () => {
+      // Network error or connection lost
+      const bytesUploaded = xhr.upload ? Math.round((xhr as any)._lastProgress?.loaded / (1024 * 1024)) : 0
+      reject(new Error(
+        `Network error: Connection lost during upload` +
+        (bytesUploaded > 0 ? ` after ${bytesUploaded} MB. ` : '. ') +
+        `Check your connection and retry.`
+      ))
+    }
+
+    xhr.ontimeout = () =>
+      reject(new Error('Upload timeout: Server did not respond. The file may be too large or the connection too slow.'))
 
     xhr.onabort = () =>
       reject(new DOMException('Upload was cancelled.', 'AbortError'))
@@ -236,6 +250,10 @@ export function uploadScene(
       if (xhr.status < 200 || xhr.status >= 300) {
         const msg =
           typeof body.error === 'string' ? body.error :
+          xhr.status === 413 ? 'File too large (exceeds server limit of 2 GB)' :
+          xhr.status === 408 ? 'Request timeout (server did not receive complete upload)' :
+          xhr.status === 502 || xhr.status === 504 ? 'Gateway timeout (upload too slow or file too large)' :
+          xhr.status === 0 ? 'Network error or CORS blocked' :
           `Upload failed (HTTP ${xhr.status}).`
         reject(new Error(`HTTP ${xhr.status}: ${msg}`))
         return

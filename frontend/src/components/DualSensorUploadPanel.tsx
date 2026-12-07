@@ -340,11 +340,46 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
 
 /* ─── Progress bar ───────────────────────────────────────────────────────────── */
 function ProgressBar({ progress }: { progress: UploadProgress | null }) {
+  const [speed, setSpeed] = React.useState<number>(0)
+  const [eta, setEta] = React.useState<number>(0)
+  const lastUpdate = React.useRef({ bytes: 0, time: Date.now() })
+
+  React.useEffect(() => {
+    if (!progress) return
+    const now = Date.now()
+    const timeDiff = (now - lastUpdate.current.time) / 1000 // seconds
+    const bytesDiff = progress.bytesSent - lastUpdate.current.bytes
+    
+    if (timeDiff > 0.5) { // Update every 0.5s
+      const currentSpeed = bytesDiff / timeDiff // bytes per second
+      setSpeed(currentSpeed)
+      
+      if (progress.bytesTotal > 0 && currentSpeed > 0) {
+        const remaining = progress.bytesTotal - progress.bytesSent
+        setEta(remaining / currentSpeed)
+      }
+      
+      lastUpdate.current = { bytes: progress.bytesSent, time: now }
+    }
+  }, [progress])
+
+  const formatSpeed = (bytesPerSec: number) => {
+    if (bytesPerSec >= 1024 * 1024) return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`
+    if (bytesPerSec >= 1024) return `${(bytesPerSec / 1024).toFixed(1)} KB/s`
+    return `${bytesPerSec.toFixed(0)} B/s`
+  }
+
+  const formatEta = (seconds: number) => {
+    if (seconds < 60) return `${Math.ceil(seconds)}s`
+    if (seconds < 3600) return `${Math.ceil(seconds / 60)}m`
+    return `${Math.ceil(seconds / 3600)}h`
+  }
+
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       {progress?.percent != null ? (
         <div className="progress-track" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
-          <div className="progress-fill bg-primary-500" style={{ width: `${progress.percent}%` }} />
+          <div className="progress-fill bg-primary-500 transition-all duration-300" style={{ width: `${progress.percent}%` }} />
         </div>
       ) : (
         <div className="progress-track" role="progressbar" aria-label="Uploading…">
@@ -352,10 +387,21 @@ function ProgressBar({ progress }: { progress: UploadProgress | null }) {
         </div>
       )}
       {progress && (
-        <p className="text-[11px] text-surface-400">
-          {formatBytes(progress.bytesSent)}{progress.bytesTotal > 0 ? ` / ${formatBytes(progress.bytesTotal)}` : ''}
-          {progress.percent != null ? ` · ${progress.percent}%` : ''}
-        </p>
+        <div className="flex items-center justify-between text-[11px] text-surface-500">
+          <div className="flex items-center gap-2 tabular-nums">
+            <span className="font-semibold text-surface-700">
+              {formatBytes(progress.bytesSent)}
+              {progress.bytesTotal > 0 ? ` / ${formatBytes(progress.bytesTotal)}` : ''}
+            </span>
+            {progress.percent != null && (
+              <span className="text-primary-600 font-bold">· {progress.percent}%</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 tabular-nums">
+            {speed > 0 && <span className="text-teal-600">{formatSpeed(speed)}</span>}
+            {eta > 0 && eta < 7200 && <span className="text-gold-600">ETA {formatEta(eta)}</span>}
+          </div>
+        </div>
       )}
     </div>
   )
