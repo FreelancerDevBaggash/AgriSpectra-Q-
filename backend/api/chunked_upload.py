@@ -134,50 +134,162 @@ def complete_upload():
     # Verify size
     actual_size = assembled_file.stat().st_size
     if actual_size != metadata['total_size']:
+        shutil.rmtree(chunk_path, ignore_errors=True)
         return jsonify({
             "error": f"Size mismatch: expected {metadata['total_size']}, got {actual_size}"
         }), 422
     
-    logging.info(f"[CHUNKED] Assembled: {upload_id}, {actual_size} bytes")
+    logging.info(f"[CHUNKED] Assembled: {upload_id}, {actual_size} bytes, sensor={sensor}")
     
-    # Move to uploads directory and trigger production_api upload logic
+    # Now trigger analysis by calling /api/upload internally
     try:
+        # Create a fake FileStorage from assembled file
+        from werkzeug.datastructures import FileStorage
+        from io import BytesIO
+        
+        with open(assembled_file, 'rb') as f:
+            file_content = f.read()
+        
+        file_storage = FileStorage(
+            stream=BytesIO(file_content),
+            filename=metadata['filename'],
+            content_type='application/octet-stream'
+        )
+        
+        # Fake the request with our file
+        from flask import Request
+        from werkzeug.test import EnvironBuilder
+        
+        builder = EnvironBuilder(
+            method='POST',
+            data={
+                'sensor': sensor,
+                'file': (BytesIO(file_content), metadata['filename'])
+            }
+        )
+        
+        # Import and call production_api upload endpoint
         import sys
-        import uuid
         ROOT = Path(__file__).resolve().parents[2]
         api_dir = str(ROOT / "api")
         if api_dir not in sys.path:
             sys.path.insert(0, api_dir)
         
-        # Import production_api components
-        from production_api import UPLOADS, _stream_to_disk
+        # Import functions from production_api
+        from production_api import (
+            UPLOADS, OUT, MAX_UPLOAD_BYTES, _stream_to_disk,
+            RUNS, ABORTS, LOCK, _run_engine_async
+        )
+        import uuid as _uuid
+        import threading
+        import time
         
-        # Move file to uploads
-        uid = uuid.uuid4().hex[:12]
+        # Save to uploads directory
+        uid = _uuid.uuid4().hex[:12]
         ext = Path(assembled_file).suffix
-        final_name = f"{uid}_{secure_filename(assembled_file.stem)}{ext}"
+        safe_stem = "".join(c if c.isalnum() or c in "-_." else "_" for c in Path(metadata['filename']).stem)[:64]
+        final_name = f"{uid}_{safe_stem}{ext}"
         final_path = UPLOADS / final_name
         
         shutil.move(str(assembled_file), str(final_path))
-        
-        # Clean up chunks
         shutil.rmtree(chunk_path, ignore_errors=True)
         
-        # Return success - client should now call /api/upload with assembled file path
-        # OR trigger analysis directly here
+        # Validate HDF5 for Tanager or GeoTIFF for EnMAP
+        if sensor == 'planet_tanager' and ext in ['.h5', '.hdf', '.hdf5']:
+            # Forward to dual_sensor_runs
+            try:
+                from dual_sensor_runs import (
+                    _validate_file, _run_dir, _atomic_json,
+                    JOB_SLOTS, _process_dual_sensor_async
+                )
+                
+                metadata_validation = _validate_file('planet_tanager', final_path)
+                
+                if not JOB_SLOTS.acquire(blocking=False):
+                    final_path.unlink(missing_ok=True)
+                    return jsonify({"error": "Analysis queue full"}), 429
+                
+                run_id = f"AGRQ-TANAGER-{uid}"
+                run_root = _run_dir(run_id)
+                scene_id = f"upload_{uid[:8]}"
+                
+                # Move to run directory
+                input_path = run_root / "_private" / f"input{ext}"
+                input_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(final_path), str(input_path))
+                
+                _atomic_json(run_root / "status.json", {
+                    "run_id": run_id,
+                    "sensor": "planet_tanager",
+                    "status": "queued",
+                    "phase": "Starting analysis",
+                    "scene_id": scene_id,
+                    "original_name": metadata['filename'],
+                    "size_bytes": actual_size,
+                    "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                })
+                
+                threading.Thread(
+                    target=_process_dual_sensor_async,
+                    args=(run_id, run_root, input_path, 'planet_tanager', scene_id),
+                    daemon=True,
+                    name=f"tanager-{run_id}"
+                ).start()
+                
+                logging.info(f"[CHUNKED] Tanager analysis started: {run_id}")
+                
+                return jsonify({
+                    "run_id": run_id,
+                    "sensor": "planet_tanager",
+                    "status": "queued",
+                    "poll_url": f"/api/runs/{run_id}",
+                    "mode": "DUAL-SENSOR ANALYSIS"
+                }), 202
+                
+            except Exception as e:
+                logging.exception(f"[CHUNKED] Tanager processing failed: {e}")
+                final_path.unlink(missing_ok=True)
+                return jsonify({"error": str(e)}), 500
         
-        # For now, return assembled file location
+        # EnMAP GeoTIFF - standard processing
+        run_id = f"AGRQ-LIVE-API-{uid}"
+        run_dir = OUT / run_id
+        run_dir.mkdir(parents=True, exist_ok=True)
+        scene_name = f"upload_{uid[:8]}"
+        abort_event = threading.Event()
+        
+        with LOCK:
+            RUNS[run_id] = {
+                "run_id": run_id,
+                "scene": scene_name,
+                "path": str(run_dir),
+                "status": "processing",
+                "mode": "LIVE ANALYSIS",
+                "scenes": [scene_name],
+                "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "size_mb": round(actual_size / (1024 * 1024), 1),
+            }
+            ABORTS[run_id] = abort_event
+        
+        threading.Thread(
+            target=_run_engine_async,
+            args=(run_id, run_dir, final_path, scene_name, abort_event),
+            daemon=True,
+            name=f"engine-{run_id}",
+        ).start()
+        
+        logging.info(f"[CHUNKED] EnMAP analysis started: {run_id}")
+        
         return jsonify({
-            "status": "assembled",
-            "run_id": f"AGRQ-CHUNKED-{uid}",
-            "sensor": sensor,
-            "size": actual_size,
-            "message": "File assembled and ready for analysis",
-            "poll_url": f"/api/status"
+            "run_id": run_id,
+            "scene": scene_name,
+            "status": "processing",
+            "mode": "LIVE ANALYSIS",
+            "poll_url": f"/api/runs/{run_id}",
         }), 202
         
     except Exception as e:
-        logging.exception(f"[CHUNKED] Assembly failed: {e}")
+        logging.exception(f"[CHUNKED] Analysis failed to start: {e}")
         return jsonify({"error": str(e)}), 500
 
 
