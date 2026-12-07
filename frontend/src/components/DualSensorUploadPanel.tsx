@@ -340,11 +340,11 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
 
 /* ─── Progress bar ───────────────────────────────────────────────────────────── */
 function ProgressBar({ progress }: { progress: UploadProgress | null }) {
-  const [speed, setSpeed] = React.useState<number>(0)
-  const [eta, setEta] = React.useState<number>(0)
-  const lastUpdate = React.useRef({ bytes: 0, time: Date.now() })
+  const [speed, setSpeed] = useState<number>(0)
+  const [eta, setEta] = useState<number>(0)
+  const lastUpdate = useRef({ bytes: 0, time: Date.now() })
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!progress) return
     const now = Date.now()
     const timeDiff = (now - lastUpdate.current.time) / 1000 // seconds
