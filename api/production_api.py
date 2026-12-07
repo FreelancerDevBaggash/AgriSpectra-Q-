@@ -333,18 +333,76 @@ def upload():
                 save_path.unlink(missing_ok=True)
                 return jsonify({"error": f"File validation failed: {err_str}"}), 422
 
-    # For Tanager HDF5, forward to dual_sensor_runs
+    # For Tanager HDF5, forward to dual_sensor_runs for proper handling
     if sensor == 'planet_tanager' and ext in ['.h5', '.hdf', '.hdf5']:
         try:
             import sys
+            import shutil
             _backend_api_dir = str(ROOT / "backend" / "api")
             if _backend_api_dir not in sys.path:
                 sys.path.insert(0, _backend_api_dir)
-            from dual_sensor_runs import handle_tanager_upload
-            return handle_tanager_upload(save_path, f.filename, bytes_written)
-        except ImportError:
-            # Fallback: continue with standard processing
-            pass
+            from dual_sensor_runs import (
+                _validate_file, _run_dir, _atomic_json, 
+                JOB_SLOTS, EXTENSIONS
+            )
+            
+            # Validate HDF5 structure
+            try:
+                metadata = _validate_file('planet_tanager', save_path)
+            except Exception as exc:
+                save_path.unlink(missing_ok=True)
+                return jsonify({"error": str(exc)}), 422
+            
+            # Acquire job slot
+            if not JOB_SLOTS.acquire(blocking=False):
+                save_path.unlink(missing_ok=True)
+                return jsonify({"error": "Analysis queue is full. Please retry after another run completes."}), 429
+            
+            # Create run directory
+            import uuid as _uuid
+            run_id = f"AGRQ-TANAGER-{_uuid.uuid4().hex[:12]}"
+            run_root = _run_dir(run_id)
+            scene_id = f"upload_{uid[:8]}"
+            
+            # Move file to run directory
+            final_path = run_root / "_private" / f"input{ext}"
+            final_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(save_path), str(final_path))
+            
+            # Create status file
+            _atomic_json(run_root / "status.json", {
+                "run_id": run_id,
+                "sensor": "planet_tanager", 
+                "status": "queued",
+                "phase": "Upload accepted; waiting for worker",
+                "scene_id": scene_id,
+                "original_name": f.filename,
+                "size_bytes": bytes_written,
+                "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            })
+            
+            # Start processing in background
+            import threading
+            from dual_sensor_runs import _process_dual_sensor_async
+            threading.Thread(
+                target=_process_dual_sensor_async,
+                args=(run_id, run_root, final_path, 'planet_tanager', scene_id),
+                daemon=True,
+                name=f"tanager-{run_id}"
+            ).start()
+            
+            return jsonify({
+                "run_id": run_id,
+                "sensor": "planet_tanager",
+                "status": "queued",
+                "poll_url": f"/api/runs/{run_id}",
+                "mode": "DUAL-SENSOR ANALYSIS"
+            }), 202
+            
+        except ImportError as e:
+            # Fallback: dual_sensor_runs not available
+            save_path.unlink(missing_ok=True)
+            return jsonify({"error": f"Tanager analysis not available: {e}"}), 503
 
     run_id      = f"AGRQ-LIVE-API-{uuid.uuid4().hex[:8]}"
     run_dir     = OUT / run_id
