@@ -925,11 +925,8 @@ export default function DualSensorUploadPanel() {
 
   /* Upload + run
    *
-   * Prod server (prod.agrispectra-q.cloud) is SYNCHRONOUS:
-   *   POST /api/upload  →  returns {run_id, status:"completed", ...} in one response.
-   * We therefore check accepted.status and skip the processing stage when done.
-   * If status is not yet "completed" (e.g. a future async deployment), we fall
-   * through to the polling loop via usePoll as usual.
+   * Uses chunked upload for large files (>100MB) to avoid SSL timeout
+   * Falls back to regular upload for smaller files
    */
   async function runUpload(sensorId: SensorId) {
     const state        = sensorId === 'enmap' ? enmapState : tanagerState
@@ -938,44 +935,92 @@ export default function DualSensorUploadPanel() {
     if (!state.file || state.stage === 'uploading' || state.stage === 'processing') return
 
     patch({ error: null, run: null, geojson: null, stage: 'uploading', progress: null })
-    const handle = uploadScene(sensorId, state.file, prog => patch({ progress: prog }))
-    uploadRefRef.current = handle
+    
+    // Use chunked upload for files > 100 MB to avoid SSL timeout
+    const USE_CHUNKED = state.file.size > 100 * 1024 * 1024
+    
+    if (USE_CHUNKED) {
+      // Chunked upload for large files
+      const { uploadChunked } = await import('@/lib/chunkedUpload')
+      const handle = uploadChunked(sensorId, state.file, (chunkProgress) => {
+        // Convert chunked progress to standard UploadProgress
+        patch({
+          progress: {
+            percent: chunkProgress.percent,
+            bytesSent: chunkProgress.bytesUploaded,
+            bytesTotal: chunkProgress.totalBytes
+          }
+        })
+      })
+      uploadRefRef.current = handle as any
 
-    try {
-      const accepted = await handle.promise
-
-      // Prod returns completed immediately — no polling needed in that case
-      if (accepted.status === 'completed' || accepted.status === 'failed') {
+      try {
+        const accepted = await handle.promise
+        
+        // Continue with processing
         patch({ stage: 'processing', progress: null })
-        // Fetch the full run summary to populate zones + artifacts
         const full = await getExperiment(accepted.run_id, undefined, sensorId)
         patch({ run: full })
-        if (accepted.status === 'failed' || full.status === 'failed') {
+        
+        if (full.status === 'failed') {
           patch({ stage: 'error', error: full.error ?? 'Processing failed.' })
-        } else {
+        } else if (full.status === 'completed') {
           patch({ stage: 'done' })
         }
-        return
+        // Otherwise usePoll will take over
+        
+      } catch (cause) {
+        if (cause instanceof DOMException && cause.name === 'AbortError') {
+          patch({ stage: 'idle', error: 'Upload cancelled. You may retry.' })
+        } else {
+          const msg = cause instanceof Error ? cause.message : 'Upload failed'
+          patch({ stage: 'error', error: msg })
+        }
+      } finally {
+        uploadRefRef.current = null
       }
+      
+    } else {
+      // Regular upload for smaller files
+      const handle = uploadScene(sensorId, state.file, prog => patch({ progress: prog }))
+      uploadRefRef.current = handle
 
-      // Async path (dual_sensor Blueprint): status is "queued"
-      patch({ stage: 'processing', progress: null })
-      const first = await getExperiment(accepted.run_id, undefined, sensorId)
-      patch({ run: first })
-      if (first.status === 'completed') patch({ stage: 'done' })
-      else if (first.status === 'failed') patch({ stage: 'error', error: first.error ?? 'Processing failed.' })
-      // Otherwise usePoll will take over
-    } catch (cause) {
-      if (cause instanceof DOMException && cause.name === 'AbortError') {
-        patch({ stage: 'idle', error: 'Upload cancelled. You may retry.' })
-      } else {
-        const msg       = cause instanceof Error ? cause.message : ''
-        const codeMatch = msg.match(/HTTP (\d{3})/)
-        const code      = codeMatch ? parseInt(codeMatch[1], 10) : null
-        patch({ stage: 'error', error: code ? httpErrorMessage(code, sensorId) : (msg || 'An unexpected error occurred.') })
+      try {
+        const accepted = await handle.promise
+
+        // Prod returns completed immediately — no polling needed in that case
+        if (accepted.status === 'completed' || accepted.status === 'failed') {
+          patch({ stage: 'processing', progress: null })
+          // Fetch the full run summary to populate zones + artifacts
+          const full = await getExperiment(accepted.run_id, undefined, sensorId)
+          patch({ run: full })
+          if (accepted.status === 'failed' || full.status === 'failed') {
+            patch({ stage: 'error', error: full.error ?? 'Processing failed.' })
+          } else {
+            patch({ stage: 'done' })
+          }
+          return
+        }
+
+        // Async path (dual_sensor Blueprint): status is "queued"
+        patch({ stage: 'processing', progress: null })
+        const first = await getExperiment(accepted.run_id, undefined, sensorId)
+        patch({ run: first })
+        if (first.status === 'completed') patch({ stage: 'done' })
+        else if (first.status === 'failed') patch({ stage: 'error', error: first.error ?? 'Processing failed.' })
+        // Otherwise usePoll will take over
+      } catch (cause) {
+        if (cause instanceof DOMException && cause.name === 'AbortError') {
+          patch({ stage: 'idle', error: 'Upload cancelled. You may retry.' })
+        } else {
+          const msg       = cause instanceof Error ? cause.message : ''
+          const codeMatch = msg.match(/HTTP (\d{3})/)
+          const code      = codeMatch ? parseInt(codeMatch[1], 10) : null
+          patch({ stage: 'error', error: code ? httpErrorMessage(code, sensorId) : (msg || 'An unexpected error occurred.') })
+        }
+      } finally {
+        uploadRefRef.current = null
       }
-    } finally {
-      uploadRefRef.current = null
     }
   }
 
