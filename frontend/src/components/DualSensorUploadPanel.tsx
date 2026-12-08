@@ -128,19 +128,24 @@ function httpErrorMessage(status: number, sensor: SensorId | null): string {
 }
 
 function toMapZones(zones: ExperimentStatus['zones']): MapZone[] {
-  return (zones ?? []).map((z, i) => ({
-    zone_id:           String(z.zone_id ?? `zone-${i + 1}`),
-    priority_rank:     Number(z.priority_rank ?? z.rank ?? i + 1),
-    rank:              Number(z.rank ?? z.priority_rank ?? i + 1),
-    priority_category: String(z.priority_category ?? 'HIGH PRIORITY'),
-    mean_risk:         Number(z.mean_risk ?? 0),
-    max_risk:          Number(z.max_risk ?? z.mean_risk ?? 0),
-    pixel_count:       Number(z.pixel_count ?? 0),
-    approx_area_m2:    Number(z.approx_area_m2 ?? 0),
-    recommendation:    String(z.recommendation ?? 'Inspection candidate. Field verification required.'),
-    centroid_lon:      Number(z.centroid_lon ?? 0),
-    centroid_lat:      Number(z.centroid_lat ?? 0),
-  }))
+  const uniqueZones = new Map<string, MapZone>()
+  for (const [i, z] of (zones ?? []).entries()) {
+    const zone: MapZone = {
+      zone_id:           String(z.zone_id ?? `zone-${i + 1}`),
+      priority_rank:     Number(z.priority_rank ?? z.rank ?? i + 1),
+      rank:              Number(z.rank ?? z.priority_rank ?? i + 1),
+      priority_category: String(z.priority_category ?? 'HIGH PRIORITY'),
+      mean_risk:         Number(z.mean_risk ?? 0),
+      max_risk:          Number(z.max_risk ?? z.mean_risk ?? 0),
+      pixel_count:       Number(z.pixel_count ?? 0),
+      approx_area_m2:    Number(z.approx_area_m2 ?? 0),
+      recommendation:    String(z.recommendation ?? 'Inspection candidate. Field verification required.'),
+      centroid_lon:      Number(z.centroid_lon ?? 0),
+      centroid_lat:      Number(z.centroid_lat ?? 0),
+    }
+    if (!uniqueZones.has(zone.zone_id)) uniqueZones.set(zone.zone_id, zone)
+  }
+  return [...uniqueZones.values()]
 }
 
 function priorityColor(cat: string) {
@@ -1726,7 +1731,7 @@ export default function DualSensorUploadPanel({
           // If the run has no zones yet, extract them from GeoJSON feature properties.
           // The engine writes the full zone dict as each feature's properties.
           if (!state.run?.zones?.length && fc.features.length) {
-            const zonesFromGeo = fc.features
+            const zonesFromGeo = [...new Map(fc.features
               .filter(f => f.properties && f.properties.zone_id)
               .map((f, i) => {
                 const p = f.properties as Record<string, unknown>
@@ -1745,6 +1750,7 @@ export default function DualSensorUploadPanel({
                   threshold_type:    p.threshold_type ? String(p.threshold_type) : undefined,
                 }
               })
+              .map(zone => [zone.zone_id, zone] as const))].map(([, zone]) => zone)
             // Sort by priority_rank ascending (rank 1 = highest priority first)
             zonesFromGeo.sort((a, b) => a.priority_rank - b.priority_rank)
             patch({ run: { ...state.run!, zones: zonesFromGeo } })

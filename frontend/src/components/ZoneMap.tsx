@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, useEffect, useCallback } from 'react'
+import { useRef, useState, useEffect, useCallback, useMemo } from 'react'
 import Map, { Source, Layer, Popup, NavigationControl, ScaleControl, MapRef } from 'react-map-gl/maplibre'
 import * as maplibregl from 'maplibre-gl'
 import type { MapLayerMouseEvent } from 'react-map-gl/maplibre'
@@ -151,6 +151,27 @@ export default function ZoneMap({
   const [loaded,       setLoaded]       = useState(false)
   const [legendOpen,   setLegendOpen]   = useState(!isMobile)   // collapsed on mobile by default
   const [sheet,        setSheet]        = useState<MapZone | null>(null)  // bottom sheet / sidebar
+  const mapGeojson = useMemo(() => {
+    if (!geojson) return null
+    const zonesById = new globalThis.Map(zones.map(zone => [zone.zone_id, zone]))
+    return {
+      ...geojson,
+      features: geojson.features.map(feature => {
+        const zoneId = feature.properties?.zone_id
+        const zone = typeof zoneId === 'string' ? zonesById.get(zoneId) : undefined
+        if (!zone) return feature
+        const featureRisk = Number(feature.properties?.mean_risk)
+        return {
+          ...feature,
+          properties: {
+            ...feature.properties,
+            mean_risk: Number.isFinite(featureRisk) ? featureRisk : zone.mean_risk,
+            priority_category: feature.properties?.priority_category ?? zone.priority_category,
+          },
+        }
+      }),
+    }
+  }, [geojson, zones])
 
   // sync legend default when screen resizes
   useEffect(() => { if (!sheet) setLegendOpen(!isMobile) }, [isMobile, sheet])
@@ -253,11 +274,11 @@ export default function ZoneMap({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const fillColor:   any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], '#60a5fa', ['==', ['get', 'zone_id'], hovId ?? ''], '#fbbf24', riskColorExpr()]
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const fillOpacity: any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], 0.88, ['==', ['get', 'zone_id'], hovId ?? ''], 0.82, 0.70]
+  const fillOpacity: any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], 0.92, ['==', ['get', 'zone_id'], hovId ?? ''], 0.88, 0.82]
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const lineColor:   any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], '#93c5fd', ['==', ['get', 'zone_id'], hovId ?? ''], '#fde68a', '#ffffff']
+  const lineColor:   any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], '#bfdbfe', ['==', ['get', 'zone_id'], hovId ?? ''], '#fde68a', riskColorExpr()]
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const lineWidth:   any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], 3.0, ['==', ['get', 'zone_id'], hovId ?? ''], 2.2, 1.5]
+  const lineWidth:   any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], 2.0, ['==', ['get', 'zone_id'], hovId ?? ''], 1.5, 0.45]
 
   const zoneCount = geojson?.features.length ?? 0
   const highCount = zones.filter(z => (z.priority_category || '').toLowerCase().includes('high')).length
@@ -299,7 +320,7 @@ export default function ZoneMap({
         mapStyle="https://tiles.openfreemap.org/styles/dark"
         initialViewState={initView()}
         style={{ width: '100%', height: '100%' }}
-        interactiveLayerIds={geojson ? ['zones-fill'] : []}
+        interactiveLayerIds={mapGeojson ? ['zones-fill'] : []}
         onLoad={() => {
           setLoaded(true)
           const map = mapRef.current?.getMap()
@@ -352,8 +373,8 @@ export default function ZoneMap({
         <NavigationControl position="top-right" showCompass visualizePitch />
         <ScaleControl position="bottom-right" unit="metric" />
 
-        {geojson && (
-          <Source id="zones" type="geojson" data={geojson}>
+        {mapGeojson && (
+          <Source id="zones" type="geojson" data={mapGeojson}>
             <Layer id="zones-fill"    type="fill" paint={{ 'fill-color': fillColor,  'fill-opacity': fillOpacity }} />
             <Layer id="zones-outline" type="line" paint={{ 'line-color': lineColor,  'line-width': lineWidth }}     />
           </Source>
