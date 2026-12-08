@@ -810,23 +810,94 @@ function SensorRunPanel({ sensor, state, onToggle, onFile, onAnalyze, onRetry, o
   )
 }
 
-/* ─── Artifact row ───────────────────────────────────────────────────────────── */
+/* ─── Artifact row with image preview support ─────────────────────────────────── */
 function ArtifactRow({ artifact }: { artifact: RunArtifact }) {
   const ext = artifact.name.split('.').pop()?.toUpperCase() ?? ''
+  const isImage = ext === 'PNG' || ext === 'JPG' || ext === 'JPEG'
+  const [showPreview, setShowPreview] = useState(false)
+  
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-surface-200 bg-surface-50 px-3 py-2.5 hover:bg-white transition-colors">
-      <div className="flex items-center gap-2 min-w-0">
-        <span className="chip shrink-0">{ext}</span>
-        <span className="truncate text-xs text-surface-700">{artifact.name}</span>
-        {/* Only show size when known — prod server doesn't return file sizes in the manifest */}
-        {artifact.size_bytes > 0 && (
-          <span className="shrink-0 text-[11px] text-surface-400">{formatBytes(artifact.size_bytes)}</span>
-        )}
+    <>
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-surface-200 bg-surface-50 px-3 py-2.5 hover:bg-white transition-colors">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <span className="chip shrink-0">{ext}</span>
+          <span className="truncate text-xs text-surface-700">{artifact.name}</span>
+          {/* Only show size when known — prod server doesn't return file sizes in the manifest */}
+          {artifact.size_bytes > 0 && (
+            <span className="shrink-0 text-[11px] text-surface-400">{formatBytes(artifact.size_bytes)}</span>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isImage && (
+            <button
+              type="button"
+              onClick={() => setShowPreview(true)}
+              className="btn-outline text-xs px-2.5 py-1 gap-1"
+              title="Preview image"
+            >
+              <FileImage className="h-3 w-3" /> Preview
+            </button>
+          )}
+          <a 
+            href={artifactHref(artifact)} 
+            download={artifact.name} 
+            className="btn-outline text-xs px-2.5 py-1 gap-1"
+            title="Download file"
+          >
+            <Download className="h-3 w-3" /> Download
+          </a>
+        </div>
       </div>
-      <a href={artifactHref(artifact)} download={artifact.name} className="btn-outline text-xs px-2.5 py-1 gap-1 shrink-0">
-        <Download className="h-3 w-3" /> Download
-      </a>
-    </div>
+      
+      {/* Image Preview Modal */}
+      {showPreview && isImage && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setShowPreview(false)}
+        >
+          <div 
+            className="relative max-w-6xl max-h-[90vh] bg-white rounded-lg shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200 bg-surface-50">
+              <div className="flex items-center gap-2">
+                <FileImage className="h-4 w-4 text-primary-600" />
+                <span className="text-sm font-semibold text-surface-900">{artifact.name}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <a 
+                  href={artifactHref(artifact)} 
+                  download={artifact.name} 
+                  className="btn-outline text-xs px-3 py-1.5 gap-1.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Download className="h-3.5 w-3.5" /> Download
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowPreview(false)}
+                  className="btn-ghost p-1.5 rounded hover:bg-surface-100"
+                  aria-label="Close preview"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            
+            {/* Image */}
+            <div className="overflow-auto max-h-[calc(90vh-60px)] bg-surface-100 p-4">
+              <img 
+                src={artifactHref(artifact)} 
+                alt={artifact.name}
+                className="max-w-full h-auto mx-auto rounded shadow-lg"
+                style={{ maxHeight: 'calc(90vh - 100px)' }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -1083,7 +1154,7 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
         </div>
 
         {/* Right panel - with Stats tab */}
-        <aside className="flex w-full flex-col border-t border-surface-200 bg-white lg:w-80 xl:w-96 lg:border-l lg:border-t-0 overflow-hidden" style={{ minHeight: 0 }}>
+        <aside className="flex w-full flex-col border-t border-surface-200 bg-white lg:w-72 xl:w-80 lg:border-l lg:border-t-0 overflow-hidden" style={{ minHeight: 0 }}>
           <div className="flex border-b border-surface-200" role="tablist" aria-label="Results sections">
             {(['zones', 'stats', 'files', 'provenance'] as const).map(tab => (
               <button key={tab} type="button" onClick={() => onTabChange(tab)}
@@ -1335,10 +1406,11 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
 
             {/* Files - Only show available files with status */}
             {activeTab === 'files' && (
-              <div className="space-y-1.5">
+              <div className="space-y-3">
                 <p className="text-[11px] text-surface-400 pb-1">
                   Downloadable artifacts from this analysis. Original scene file not retained for privacy.
                 </p>
+                
                 {availableFiles.length === 0 ? (
                   <div className="card p-6 text-center space-y-3">
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-surface-100 mx-auto">
@@ -1359,7 +1431,31 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
                   </div>
                 ) : (
                   <>
-                    {availableFiles.map(a => <ArtifactRow key={a.relative_path} artifact={a} />)}
+                    {/* Highlight Spectral Atlas if available */}
+                    {atlas && (
+                      <div className="card p-4 space-y-3 bg-primary-50 border-primary-200">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-sm font-bold text-surface-900 flex items-center gap-2">
+                            <Sparkles className="h-4 w-4 text-primary-600" />
+                            Spectral Atlas
+                          </h3>
+                          <span className="chip bg-primary-100 text-primary-700 border-primary-300">Featured</span>
+                        </div>
+                        <p className="text-xs text-surface-600 leading-relaxed">
+                          High-resolution visualization of the top inspection zones with their spectral signatures.
+                        </p>
+                        <ArtifactRow artifact={atlas} />
+                      </div>
+                    )}
+                    
+                    {/* Other files */}
+                    <div className="space-y-1.5">
+                      {availableFiles
+                        .filter(a => a.name !== 'spectral_atlas.png')
+                        .map(a => <ArtifactRow key={a.relative_path} artifact={a} />)
+                      }
+                    </div>
+                    
                     <div className="mt-3 pt-3 border-t border-surface-100">
                       <p className="text-[10px] text-surface-400 leading-relaxed">
                         <strong>Note:</strong> Downloaded files are analysis outputs only. Original uploaded scenes are not stored and cannot be re-downloaded for privacy and storage reasons.
