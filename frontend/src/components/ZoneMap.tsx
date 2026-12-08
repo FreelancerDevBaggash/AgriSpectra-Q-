@@ -66,18 +66,58 @@ function priCls(cat: string) {
 
 type Bounds = [[number, number], [number, number]]
 
-function gjBounds(gj: GeoJSON.FeatureCollection): Bounds | null {
-  const lo: number[] = [], la: number[] = []
-  function walk(c: unknown): void {
-    if (!Array.isArray(c)) return
-    if (typeof c[0] === 'number') { lo.push(c[0]); la.push(c[1]); return }
-    for (const x of c) walk(x)
+function geometryBounds(geometry: GeoJSON.Geometry | null): Bounds | null {
+  let west = Infinity
+  let south = Infinity
+  let east = -Infinity
+  let north = -Infinity
+
+  function walkCoordinates(coordinates: unknown): void {
+    if (!Array.isArray(coordinates)) return
+    if (typeof coordinates[0] === 'number' && typeof coordinates[1] === 'number') {
+      const [longitude, latitude] = coordinates
+      if (Number.isFinite(longitude) && Number.isFinite(latitude) && longitude >= -180 && longitude <= 180 && latitude >= -90 && latitude <= 90) {
+        west = Math.min(west, longitude)
+        south = Math.min(south, latitude)
+        east = Math.max(east, longitude)
+        north = Math.max(north, latitude)
+      }
+      return
+    }
+    for (const coordinate of coordinates) walkCoordinates(coordinate)
   }
-  for (const f of gj.features) if (f.geometry) walk((f.geometry as GeoJSON.Polygon).coordinates)
-  const vl = lo.filter((v, i) => v >= -180 && v <= 180 && la[i] >= -90 && la[i] <= 90)
-  const vt = la.filter((v, i) => v >= -90 && v <= 90 && lo[i] >= -180 && lo[i] <= 180)
-  if (!vl.length) return null
-  return [[Math.min(...vl), Math.min(...vt)], [Math.max(...vl), Math.max(...vt)]]
+
+  function walkGeometry(current: GeoJSON.Geometry | null): void {
+    if (!current) return
+    if (current.type === 'GeometryCollection') {
+      for (const child of current.geometries) walkGeometry(child)
+      return
+    }
+    walkCoordinates(current.coordinates)
+  }
+
+  walkGeometry(geometry)
+  if (!Number.isFinite(west)) return null
+  return [[west, south], [east, north]]
+}
+
+function gjBounds(gj: GeoJSON.FeatureCollection): Bounds | null {
+  let west = Infinity
+  let south = Infinity
+  let east = -Infinity
+  let north = -Infinity
+
+  for (const feature of gj.features) {
+    const bounds = geometryBounds(feature.geometry)
+    if (!bounds) continue
+    west = Math.min(west, bounds[0][0])
+    south = Math.min(south, bounds[0][1])
+    east = Math.max(east, bounds[1][0])
+    north = Math.max(north, bounds[1][1])
+  }
+
+  if (!Number.isFinite(west)) return null
+  return [[west, south], [east, north]]
 }
 
 // ── Tiny responsive hook ───────────────────────────────────────────────────────
@@ -156,16 +196,20 @@ export default function ZoneMap({
     return {
       ...geojson,
       features: geojson.features.map(feature => {
-        const zoneId = feature.properties?.zone_id
-        const zone = typeof zoneId === 'string' ? zonesById[zoneId] : undefined
-        if (!zone) return feature
-        const featureRisk = Number(feature.properties?.mean_risk)
+        const properties = feature.properties ?? {}
+        const rawZoneId = properties.zone_id
+        const zoneId = rawZoneId == null ? null : String(rawZoneId)
+        const zone = zoneId ? zonesById[zoneId] : undefined
+        const featureRisk = Number(properties.mean_risk)
         return {
           ...feature,
           properties: {
-            ...feature.properties,
-            mean_risk: Number.isFinite(featureRisk) ? featureRisk : zone.mean_risk,
-            priority_category: feature.properties?.priority_category ?? zone.priority_category,
+            ...properties,
+            ...(zoneId ? { zone_id: zoneId } : {}),
+            ...(zone ? {
+              mean_risk: Number.isFinite(featureRisk) ? featureRisk : zone.mean_risk,
+              priority_category: properties.priority_category ?? zone.priority_category,
+            } : {}),
           },
         }
       }),
@@ -177,29 +221,36 @@ export default function ZoneMap({
 
   // ── PDF §5.0.2 — External selection: fly + highlight when parent picks a row ──
   useEffect(() => {
-    if (!externalSelectedId || !loaded || !geojson) return
+    if (!loaded) return
+    if (!externalSelectedId) {
+      setSelId(null)
+      setPopup(null)
+      setSheet(null)
+      if (!isMobile) setLegendOpen(true)
+      return
+    }
+    if (!geojson) return
+
     const zone = zones.find(z => z.zone_id === externalSelectedId) ?? null
     if (!zone) return
     setSelId(externalSelectedId)
     setSheet(zone)
     if (isMobile) setLegendOpen(false)
-    // Try to fly to the polygon from GeoJSON features first
-    const feat = geojson.features.find(f => f.properties?.zone_id === externalSelectedId)
-    if (feat?.geometry?.type === 'Polygon' && mapRef.current) {
-      const cs = (feat.geometry as GeoJSON.Polygon).coordinates[0]
-      const lns = cs.map(c => c[0]), lts = cs.map(c => c[1])
-      mapRef.current.fitBounds(
-        [[Math.min(...lns), Math.min(...lts)], [Math.max(...lns), Math.max(...lts)]],
-        { padding: isMobile ? 48 : 96, duration: 700, maxZoom: 17 }
-      )
-      // Centre popup on centroid
-      const lng = (Math.min(...lns) + Math.max(...lns)) / 2
-      const lat = (Math.min(...lts) + Math.max(...lts)) / 2
+
+    const feature = geojson.features.find(f => String(f.properties?.zone_id ?? '') === externalSelectedId)
+    const bounds = feature ? geometryBounds(feature.geometry) : null
+    if (bounds && mapRef.current) {
+      mapRef.current.fitBounds(bounds, { padding: isMobile ? 48 : 96, duration: 700, maxZoom: 16 })
+      const lng = (bounds[0][0] + bounds[1][0]) / 2
+      const lat = (bounds[0][1] + bounds[1][1]) / 2
       setPopup({ lng, lat, zone })
-    } else if (zone.centroid_lon != null && zone.centroid_lat != null && mapRef.current) {
-      // Fallback: fly to centroid from zone metadata
-      mapRef.current.flyTo({ center: [zone.centroid_lon, zone.centroid_lat], zoom: 13, duration: 700 })
-      setPopup({ lng: zone.centroid_lon, lat: zone.centroid_lat, zone })
+    } else if (
+      Number.isFinite(zone.centroid_lon) && Number.isFinite(zone.centroid_lat) &&
+      zone.centroid_lon! >= -180 && zone.centroid_lon! <= 180 &&
+      zone.centroid_lat! >= -90 && zone.centroid_lat! <= 90 && mapRef.current
+    ) {
+      mapRef.current.flyTo({ center: [zone.centroid_lon!, zone.centroid_lat!], zoom: 13, duration: 700 })
+      setPopup({ lng: zone.centroid_lon!, lat: zone.centroid_lat!, zone })
     }
   }, [externalSelectedId, loaded, geojson, zones, isMobile])
 
@@ -247,7 +298,7 @@ export default function ZoneMap({
     const f = e.features?.[0]
     if (!f) { onClose(); onZoneSelect?.(null); return }
 
-    const id: string = f.properties?.zone_id ?? ''
+    const id = String(f.properties?.zone_id ?? '')
     setSelId(id)
     const z = zones.find(z => z.zone_id === id) ?? null
     setSheet(z)
@@ -258,13 +309,9 @@ export default function ZoneMap({
 
     if (z && e.lngLat) {
       setPopup({ lng: e.lngLat.lng, lat: e.lngLat.lat, zone: z })
-      if (f.geometry?.type === 'Polygon' && mapRef.current) {
-        const cs = (f.geometry as GeoJSON.Polygon).coordinates[0]
-        const lns = cs.map(c => c[0]), lts = cs.map(c => c[1])
-        mapRef.current.fitBounds(
-          [[Math.min(...lns), Math.min(...lts)], [Math.max(...lns), Math.max(...lts)]],
-          { padding: isMobile ? 48 : 96, duration: 650, maxZoom: 17 }
-        )
+      const bounds = geometryBounds(f.geometry)
+      if (bounds && mapRef.current) {
+        mapRef.current.fitBounds(bounds, { padding: isMobile ? 48 : 96, duration: 650, maxZoom: 16 })
       }
     }
   }, [zones, isMobile, onClose, onZoneSelect])
