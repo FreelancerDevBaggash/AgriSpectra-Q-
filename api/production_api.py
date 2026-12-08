@@ -548,38 +548,50 @@ def get_run(rid: str):
     status_json = dual_sensor_dir / "status.json"
     if status_json.exists():
         import json
+        import csv
         status = json.loads(status_json.read_text())
         
         # Transform to match frontend expectations
         scene_id = status.get("scene_id", "upload")
+        analysis = status.get("provenance", {}).get("analysis_summary", {})
+        zone_stats = analysis.get("zones", {})
+        
+        # Read actual zones from zones.csv
+        zones_data = []
+        zones_csv = dual_sensor_dir / "artifacts" / "zones.csv"
+        if zones_csv.exists():
+            try:
+                with open(zones_csv, 'r', encoding='utf-8') as f:
+                    reader = csv.DictReader(f)
+                    for row in reader:
+                        zones_data.append({
+                            "zone_id": row.get("zone_id", ""),
+                            "rank": int(row.get("rank", 0)) if row.get("rank", "").isdigit() else 0,
+                            "priority_category": row.get("priority_category", ""),
+                            "approx_area_m2": float(row.get("approx_area_m2", 0)) if row.get("approx_area_m2") else 0,
+                            "pixel_count": int(row.get("pixel_count", 0)) if row.get("pixel_count", "").isdigit() else 0,
+                            "mean_risk": float(row.get("mean_risk", 0)) if row.get("mean_risk") else 0,
+                            "scene": scene_id,
+                        })
+            except Exception as e:
+                import logging
+                logging.warning(f"Failed to read zones.csv for {rid}: {e}")
         
         # Build scenes array for frontend
+        high_priority_count = analysis.get("high_priority_pixels", 0)
+        if high_priority_count == 0:
+            # Try to count from zones with priority_category == "inspect"
+            high_priority_count = sum(z.get("pixel_count", 0) for z in zones_data if z.get("priority_category") == "inspect")
+        
         scenes_data = [{
             "scene": scene_id,
-            "zones": status.get("provenance", {}).get("analysis_summary", {}).get("zones", {}).get("retained_components", 0),
-            "high_priority_pixels": status.get("provenance", {}).get("high_priority_pixels", 0),
+            "zones": zone_stats.get("retained_components", len(zones_data)),
+            "high_priority_pixels": high_priority_count,
         }]
-        
-        # Build top-level zones array from manifest
-        zones_data = []
-        manifest_path = dual_sensor_dir / "manifest.json"
-        if manifest_path.exists():
-            try:
-                manifest = json.loads(manifest_path.read_text())
-                # Check if zones.csv or zones.geojson exists
-                for file_info in manifest.get("files", []):
-                    if file_info.get("name") in ["zones.csv", "zones.geojson"]:
-                        zones_data.append({
-                            "scene": scene_id,
-                            "file": file_info.get("name"),
-                            "url": f"/api/runs/{rid}/files/{scene_id}/{file_info.get('name')}"
-                        })
-            except:
-                pass
         
         # Add frontend-compatible fields
         status["scenes"] = scenes_data
-        status["zones"] = zones_data
+        status["zones"] = zones_data  # Now contains actual zone records
         status["run_id"] = rid
         status["live"] = True
         
