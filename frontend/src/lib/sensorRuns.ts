@@ -68,6 +68,7 @@ export interface ExperimentStatus {
   status:      ExperimentState
   phase?:      string
   scene_id?:   string
+  scenes?:     string[]
   created_at?: string
   updated_at?: string
   error?:      string
