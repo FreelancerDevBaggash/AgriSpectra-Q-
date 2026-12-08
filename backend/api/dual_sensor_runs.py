@@ -467,6 +467,28 @@ def get_experiment(run_id: str):
         status = json.loads(status_path.read_text(encoding="utf-8"))
     except Exception:
         return jsonify({"error": "run status is unavailable"}), 500
+    
+    # Build response with proper structure
+    response = {
+        "run_id": status.get("run_id", run_id),
+        "sensor": status.get("sensor", "unknown"),
+        "status": status.get("status", "unknown"),
+        "phase": status.get("phase", ""),
+        "created_at": status.get("created_at"),
+        "updated_at": status.get("updated_at"),
+    }
+    
+    # Add scene info
+    scene_id = status.get("scene_id")
+    if scene_id:
+        response["scene_id"] = scene_id
+        response["scenes"] = [scene_id]  # Frontend expects this array
+    
+    # Add optional fields
+    for key in ["error", "warnings", "provenance", "summary"]:
+        if key in status:
+            response[key] = status[key]
+    
     if status.get("status") == "completed":
         root = _run_dir(run_id)
         manifest_path = root / "manifest.json"
@@ -480,7 +502,7 @@ def get_experiment(run_id: str):
                     continue
                 encoded = "/".join(quote(part, safe="") for part in rel.split("/"))
                 safe_artifacts.append({**item, "url": f"/api/experiments/{run_id}/files/{encoded}"})
-            status["artifacts"] = safe_artifacts
+            response["artifacts"] = safe_artifacts
             artifact_rel = str(manifest.get("artifact_directory", ""))
             artifact_dir_value = safe_join(str(root), artifact_rel) if artifact_rel and not Path(artifact_rel).is_absolute() and ".." not in Path(artifact_rel).parts else None
             if not artifact_dir_value:
@@ -489,8 +511,8 @@ def get_experiment(run_id: str):
             if not artifact_dir.is_relative_to(root.resolve()):
                 return jsonify({"error": "artifact directory is invalid"}), 500
             zones_path = artifact_dir / "zones.csv"
-            status["zones"] = _read_zone_rows(zones_path) if zones_path.resolve().is_relative_to(root.resolve()) and zones_path.is_file() else []
-    return jsonify(status)
+            response["zones"] = _read_zone_rows(zones_path) if zones_path.resolve().is_relative_to(root.resolve()) and zones_path.is_file() else []
+    return jsonify(response)
 
 
 @dual_sensor_api.get("/<run_id>/files/<path:relative_path>")

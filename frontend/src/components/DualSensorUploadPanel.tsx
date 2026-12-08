@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, ArrowRight, Check, ChevronRight, Download, FileImage,
-  Info, Layers, LayoutGrid, Loader2, RotateCcw, Satellite, Upload, X, Zap,
+  Info, Layers, LayoutGrid, Loader2, RotateCcw, Satellite, Upload, X, Zap, Sparkles,
 } from 'lucide-react'
 import ZoneMap, { type MapZone } from '@/components/ZoneMap'
 import {
   artifactHref, findArtifact, getExperiment, getGeoJson, uploadScene,
   type ExperimentStatus, type RunArtifact, type SensorId, type UploadProgress,
 } from '@/lib/sensorRuns'
+import { uploadChunked, type ChunkedUploadProgress } from '@/lib/chunkedUpload'
+import { API_BASE } from '@/lib/config'
 
 /* ─── Constants ─────────────────────────────────────────────────────────────── */
 const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024
@@ -79,6 +81,19 @@ const SENSORS: SensorDef[] = [
     ),
   },
 ]
+
+/* ─── Demo Scene ─────────────────────────────────────────────────────────────── */
+interface DemoScene {
+  scene_id: string
+  label: string
+  location: string
+  zones: number
+  seconds: number
+  desc: string
+  tags: string[]
+  sensor: 'enmap' | 'planet_tanager'
+  available: boolean
+}
 
 /* ─── Per-sensor run state ───────────────────────────────────────────────────── */
 type RunStage = 'idle' | 'uploading' | 'processing' | 'done' | 'error'
@@ -260,6 +275,9 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
   const dialogRef   = useRef<HTMLDivElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const titleId     = `atlas-title-${runId}`
+  const [imageLoaded, setImageLoaded] = useState(false)
+  const [imageError, setImageError] = useState(false)
+  const [downloading, setDownloading] = useState(false)
 
   useEffect(() => {
     closeBtnRef.current?.focus()
@@ -281,60 +299,243 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
     return () => document.removeEventListener('keydown', handleKey)
   }, [onClose])
 
+  const sensorDef = SENSORS.find(s => s.id === sensor)
+  const handleDownload = async () => {
+    setDownloading(true)
+    try {
+      const res = await fetch(artifactHref(atlas))
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = atlas.name
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      alert(`Download failed: ${err instanceof Error ? err.message : err}`)
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-900/60 p-4 backdrop-blur-sm"
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-900/70 p-2 sm:p-4 backdrop-blur-sm animate-fadeIn"
       onClick={e => { if (e.target === e.currentTarget) onClose() }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
-        className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-panel border border-surface-200">
+        className="flex max-h-[96dvh] sm:max-h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-xl sm:rounded-2xl bg-white shadow-2xl border border-surface-300 animate-slideUp">
 
         {/* Header */}
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-surface-200 px-5 py-4">
-          <div>
-            <h2 id={titleId} className="text-base font-bold text-surface-900">Spectral Atlas</h2>
-            <p className="mt-0.5 text-xs text-surface-500">Relative spectral priority visualisation · Run {runId}</p>
+        <div className="flex shrink-0 items-start justify-between gap-2 sm:gap-4 border-b border-surface-200 bg-gradient-to-r from-surface-50 to-white px-3 sm:px-6 py-3 sm:py-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            {sensorDef && (
+              <div className={`flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-lg sm:rounded-xl ${sensorDef.accentBg} ${sensorDef.accentBorder} border`}>
+                <sensorDef.Icon className={`h-4 w-4 sm:h-5 sm:w-5 ${sensorDef.accentText}`} />
+              </div>
+            )}
+            <div className="min-w-0">
+              <h2 id={titleId} className="text-base sm:text-lg font-bold text-surface-900 flex items-center gap-2">
+                <FileImage className="h-4 w-4 sm:h-5 sm:w-5 text-surface-500 shrink-0" />
+                <span className="truncate">Spectral Atlas</span>
+              </h2>
+              <p className="mt-0.5 text-xs text-surface-500 truncate">
+                {sensorDef?.name} · <span className="font-mono">{runId}</span>
+              </p>
+            </div>
           </div>
           <button ref={closeBtnRef} type="button" onClick={onClose} aria-label="Close spectral atlas"
-            className="btn-ghost mt-0.5 h-8 w-8 rounded-lg p-0 flex items-center justify-center">
-            <X className="h-4 w-4" />
+            className="btn-ghost mt-0.5 h-8 w-8 sm:h-9 sm:w-9 rounded-lg p-0 flex items-center justify-center hover:bg-surface-100 transition-colors shrink-0">
+            <X className="h-4 w-4 sm:h-5 sm:w-5" />
           </button>
         </div>
 
         {/* Science notice */}
-        <div className="shrink-0 flex items-start gap-2 border-b border-gold-200 bg-gold-50 px-5 py-3 text-xs text-surface-700">
-          <Info className="mt-px h-3.5 w-3.5 shrink-0 text-gold-600" />
-          <span>
-            Relative spectral priority derived from scene statistics only —{' '}
-            <strong>not an agronomic diagnosis.</strong>
+        <div className="shrink-0 flex items-start gap-2 border-b border-gold-200 bg-gradient-to-r from-gold-50 to-gold-50/50 px-3 sm:px-6 py-2 sm:py-3 text-xs text-surface-700">
+          <Info className="mt-px h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-gold-600" />
+          <span className="leading-5 text-xs sm:text-sm">
+            <strong>Relative spectral priority</strong> derived from scene statistics only —{' '}
+            <strong className="text-gold-800">not an agronomic diagnosis.</strong>
             {sensor === 'planet_tanager' && (
               <span className="ml-1 font-semibold text-teal-700">
-                Proposed TRUST-inspired — new implementation, not original TRUST.
+                Proposed TRUST-inspired implementation.
               </span>
             )}
             {' '}Field verification required.
           </span>
         </div>
 
-        {/* Image */}
-        <div className="flex flex-1 items-center justify-center overflow-auto bg-surface-100 p-4">
-          <img src={artifactHref(atlas)}
-            alt={`Spectral priority atlas for ${sensor === 'enmap' ? 'EnMAP' : 'Planet Tanager'} run ${runId}. Relative spectral anomaly priority — not an agricultural diagnosis.`}
-            className="max-h-full max-w-full rounded-xl object-contain shadow-card" />
+        {/* Image preview - Optimized for mobile */}
+        <div className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-surface-50 via-surface-100 to-surface-50 p-3 sm:p-6">
+          <div className="relative max-h-full max-w-full w-full">
+            {!imageLoaded && !imageError && (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <Loader2 className="h-6 w-6 sm:h-8 sm:w-8 animate-spin text-primary-500" />
+              </div>
+            )}
+            {imageError ? (
+              <div className="flex flex-col items-center gap-3 sm:gap-4 p-6 sm:p-12 bg-surface-50 rounded-xl border-2 border-dashed border-surface-300">
+                <div className="flex h-12 w-12 sm:h-16 sm:w-16 items-center justify-center rounded-full bg-red-100">
+                  <AlertTriangle className="h-6 w-6 sm:h-8 sm:w-8 text-red-600" />
+                </div>
+                <div className="text-center space-y-2">
+                  <p className="text-sm font-semibold text-surface-900">Failed to Load Atlas</p>
+                  <p className="text-xs text-surface-500 max-w-sm">
+                    The spectral atlas image could not be loaded. This may be due to a network issue or the file may not be available.
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                  <button onClick={() => { setImageError(false); setImageLoaded(false) }}
+                    className="btn-outline text-sm px-4 py-2 gap-1.5 justify-center">
+                    <RotateCcw className="h-3.5 w-3.5" /> Retry
+                  </button>
+                  <button onClick={handleDownload}
+                    disabled={downloading}
+                    className="btn-outline text-sm px-4 py-2 gap-1.5 justify-center">
+                    <Download className="h-3.5 w-3.5" /> Direct Download
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <img 
+                src={artifactHref(atlas)}
+                alt={`Spectral priority atlas for ${sensorDef?.name} run ${runId}. Relative spectral anomaly visualization — not an agricultural diagnosis.`}
+                className={`max-h-full w-full object-contain rounded-lg sm:rounded-xl shadow-2xl border border-surface-200 transition-opacity duration-300 ${
+                  imageLoaded ? 'opacity-100' : 'opacity-0'
+                }`}
+                onLoad={() => setImageLoaded(true)}
+                onError={() => setImageError(true)}
+              />
+            )}
+          </div>
         </div>
 
-        {/* Footer */}
-        <div className="shrink-0 flex items-center justify-between gap-3 border-t border-surface-200 px-5 py-4">
-          <p className="text-[11px] text-surface-400">Generated from run artifacts · source file not stored publicly</p>
-          <div className="flex items-center gap-2">
-            <a href={artifactHref(atlas)} download={atlas.name} className="btn-outline text-xs px-3 py-1.5 gap-1.5">
-              <Download className="h-3.5 w-3.5" /> Download
-            </a>
-            <button type="button" onClick={onClose} className="btn-ghost text-xs px-3 py-1.5 rounded-md">
-              Close
-            </button>
+        {/* Footer - Mobile optimized */}
+        <div className="shrink-0 border-t border-surface-200 bg-white">
+          {/* Info row - Collapsible on mobile */}
+          <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 sm:gap-y-2 px-3 sm:px-6 py-2 sm:py-3 text-xs text-surface-500 border-b border-surface-100">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-semibold text-surface-700 shrink-0">File:</span>
+              <code className="font-mono text-surface-600 truncate text-xs">{atlas.name}</code>
+            </div>
+            {atlas.size_bytes > 0 && (
+              <div className="flex items-center gap-1.5">
+                <span className="font-semibold text-surface-700">Size:</span>
+                <span className="tabular-nums">{formatBytes(atlas.size_bytes)}</span>
+              </div>
+            )}
+            <div className="flex items-center gap-1.5">
+              <span className="font-semibold text-surface-700">Format:</span>
+              <span className="hidden sm:inline">PNG · High-resolution</span>
+              <span className="sm:hidden">PNG</span>
+            </div>
+          </div>
+
+          {/* Action buttons - Stack on mobile */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 px-3 sm:px-6 py-3 sm:py-4">
+            <p className="text-[11px] text-surface-400 leading-relaxed max-w-md hidden sm:block">
+              This atlas shows spectral priority zones overlaid on the scene. Warmer colors indicate higher relative anomaly scores.
+            </p>
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+              <button type="button" onClick={onClose}
+                className="btn-ghost text-sm px-4 py-2.5 sm:py-2 rounded-lg hover:bg-surface-100 transition-colors order-2 sm:order-1">
+                Close
+              </button>
+              <button 
+                type="button" 
+                onClick={handleDownload}
+                disabled={downloading}
+                className={`btn ${sensorDef?.accentBtn || 'btn-primary'} text-sm px-4 py-2.5 sm:py-2 gap-2 shadow-md hover:shadow-lg transition-all order-1 sm:order-2 ${
+                  downloading ? 'opacity-60 cursor-wait' : ''
+                }`}>
+                {downloading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Downloading…
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-4 w-4" />
+                    Download PNG
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>
     </div>
+  )
+}
+
+/* ─── Demo Scene Card ────────────────────────────────────────────────────────── */
+function DemoSceneCard({ scene, sensor, onSelect, loading }: {
+  scene: DemoScene
+  sensor: SensorDef
+  onSelect: () => void
+  loading: boolean
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      disabled={loading || !scene.available}
+      className={`group relative flex flex-col gap-2 rounded-xl border-2 p-4 text-left transition-all ${
+        scene.available
+          ? `${sensor.accentBorder} ${sensor.accentBg} hover:shadow-md hover:scale-[1.02]`
+          : 'border-surface-200 bg-surface-50 opacity-50 cursor-not-allowed'
+      } ${loading ? 'opacity-60 cursor-wait' : ''}`}
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${sensor.accentBg} ${sensor.accentText} border ${sensor.accentBorder}`}>
+            <Sparkles className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-surface-900 truncate">{scene.label}</p>
+            <p className="text-[10px] text-surface-500 truncate">{scene.location}</p>
+          </div>
+        </div>
+        {loading && (
+          <Loader2 className={`h-4 w-4 animate-spin ${sensor.accentText} shrink-0`} />
+        )}
+      </div>
+
+      {/* Stats */}
+      <div className="flex items-center gap-3 text-xs text-surface-600">
+        <span className="flex items-center gap-1">
+          <LayoutGrid className="h-3 w-3" />
+          {scene.zones} zones
+        </span>
+        <span className="flex items-center gap-1">
+          <Zap className="h-3 w-3" />
+          {scene.seconds}s
+        </span>
+      </div>
+
+      {/* Description */}
+      {scene.desc && (
+        <p className="text-xs text-surface-500 line-clamp-2">{scene.desc}</p>
+      )}
+
+      {/* Tags */}
+      {scene.tags && scene.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {scene.tags.slice(0, 3).map(tag => (
+            <span key={tag} className="text-[10px] px-1.5 py-0.5 rounded bg-surface-100 text-surface-600">
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Demo badge */}
+      <div className="absolute top-2 right-2">
+        <span className="badge bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">
+          DEMO
+        </span>
+      </div>
+    </button>
   )
 }
 
@@ -642,10 +843,61 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
   zoneRowRefs:    React.MutableRefObject<Map<string, HTMLButtonElement>>
 }) {
   const { run, geojson, loadingGeo } = state
+  const [linkCopied, setLinkCopied] = useState(false)
+  
   if (!run) return null
   const mapZones    = useMemo(() => toMapZones(run.zones), [run.zones])
   const zonesGeoJson = findArtifact(run, 'zones.geojson')
   const zonesCsv    = findArtifact(run, 'zones.csv')
+
+  const copyShareLink = useCallback(() => {
+    if (!run) return
+    const url = new URL(window.location.origin + '/sensor-upload')
+    url.searchParams.set('run_id', run.run_id)
+    url.searchParams.set('sensor', run.sensor)
+    
+    // Modern clipboard API with fallback
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url.toString())
+        .then(() => {
+          setLinkCopied(true)
+          setTimeout(() => setLinkCopied(false), 2500)
+        })
+        .catch(() => {
+          // Fallback to old method
+          fallbackCopyToClipboard(url.toString())
+        })
+    } else {
+      // Old browser fallback
+      fallbackCopyToClipboard(url.toString())
+    }
+  }, [run])
+  
+  const fallbackCopyToClipboard = (text: string) => {
+    const textArea = document.createElement('textarea')
+    textArea.value = text
+    textArea.style.position = 'fixed'
+    textArea.style.left = '-999999px'
+    textArea.style.top = '-999999px'
+    document.body.appendChild(textArea)
+    textArea.focus()
+    textArea.select()
+    
+    try {
+      const successful = document.execCommand('copy')
+      if (successful) {
+        setLinkCopied(true)
+        setTimeout(() => setLinkCopied(false), 2500)
+      } else {
+        // Show manual copy dialog
+        prompt('Copy this link manually (Ctrl+C):', text)
+      }
+    } catch (err) {
+      prompt('Copy this link manually (Ctrl+C):', text)
+    } finally {
+      document.body.removeChild(textArea)
+    }
+  }
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden" style={{ minHeight: 0 }}>
@@ -662,6 +914,26 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
             {run.zones?.length ?? 0} inspection {(run.zones?.length ?? 0) === 1 ? 'candidate' : 'candidates'}
           </span>
         </div>
+        <button
+          type="button"
+          onClick={copyShareLink}
+          className="btn-outline text-xs px-3 py-1.5 gap-1.5 group hover:border-primary-400 hover:bg-primary-50 transition-all"
+          title="Copy shareable link">
+          {linkCopied ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-primary-600" />
+              <span className="text-primary-600">Link Copied!</span>
+            </>
+          ) : (
+            <>
+              <svg className="h-3.5 w-3.5 group-hover:text-primary-600 transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+              </svg>
+              <span>Share Link</span>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Science disclaimer */}
@@ -807,11 +1079,42 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
             {/* Files */}
             {activeTab === 'files' && (
               <div className="space-y-1.5">
-                <p className="text-[11px] text-surface-400 pb-1">Only files in the run manifest are available. Source file is never retained.</p>
-                {(run.artifacts ?? []).length === 0
-                  ? <p className="text-sm text-surface-400">No downloadable artifacts.</p>
-                  : (run.artifacts ?? []).map(a => <ArtifactRow key={a.relative_path} artifact={a} />)
-                }
+                <p className="text-[11px] text-surface-400 pb-1">
+                  Downloadable artifacts from this analysis run. Source files are never retained for privacy.
+                </p>
+                {(run.artifacts ?? []).length === 0 ? (
+                  <div className="card p-6 text-center space-y-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-surface-100 mx-auto">
+                      <svg className="h-6 w-6 text-surface-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>
+                        <polyline points="13 2 13 9 20 9"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-surface-700 mb-1">No Artifacts Available</p>
+                      <p className="text-xs text-surface-500 leading-relaxed">
+                        No downloadable files are available for this run yet. 
+                        {run.status === 'processing' && ' Processing is still in progress.'}
+                        {run.status === 'failed' && ' The analysis failed before generating outputs.'}
+                        {run.status === 'completed' && ' The run completed but did not generate file artifacts.'}
+                      </p>
+                    </div>
+                    {zonesGeoJson && (
+                      <p className="text-xs text-primary-600">
+                        Tip: Zone data is available in the <strong>Zones</strong> tab
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    {(run.artifacts ?? []).map(a => <ArtifactRow key={a.relative_path} artifact={a} />)}
+                    <div className="mt-3 pt-3 border-t border-surface-100">
+                      <p className="text-[10px] text-surface-400 leading-relaxed">
+                        <strong>Note:</strong> Downloaded files are analysis outputs only. Original uploaded scenes are not stored and cannot be re-downloaded for privacy and storage reasons.
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
@@ -870,10 +1173,22 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
 }
 
 /* ─── Main Component ─────────────────────────────────────────────────────────── */
-export default function DualSensorUploadPanel() {
+export default function DualSensorUploadPanel({ 
+  initialRunId, 
+  initialSensor 
+}: { 
+  initialRunId?: string | null
+  initialSensor?: 'enmap' | 'planet_tanager' | null
+} = {}) {
   /* Per-sensor state */
   const [enmapState,   setEnmapState]   = useState<SensorRunState>(freshRunState())
   const [tanagerState, setTanagerState] = useState<SensorRunState>(freshRunState())
+  const [loadingInitial, setLoadingInitial] = useState(!!initialRunId)
+
+  /* Demo Mode state */
+  const [demoScenes, setDemoScenes] = useState<DemoScene[]>([])
+  const [loadingDemo, setLoadingDemo] = useState(false)
+  const [showDemo, setShowDemo] = useState(true)
 
   /* UI state */
   const [atlasOpen,    setAtlasOpen]    = useState<SensorId | null>(null)
@@ -905,6 +1220,91 @@ export default function DualSensorUploadPanel() {
   const tanagerDone = tanagerState.stage === 'done'
   const bothDone    = enmapDone && tanagerDone
   const anyDone     = enmapDone || tanagerDone
+
+  /* ── Load demo scenes on mount ───────────────────────────────────────────── */
+  useEffect(() => {
+    async function fetchDemoScenes() {
+      setLoadingDemo(true)
+      try {
+        const res = await fetch(`${API_BASE}/api/scenes`)
+        if (res.ok) {
+          const data = await res.json()
+          const scenes: DemoScene[] = data.scenes || []
+          setDemoScenes(scenes.map((s: any) => ({
+            scene_id: s.scene_id,
+            label: s.label || s.scene_id,
+            location: s.location || 'Unknown',
+            zones: s.priority_zone_count || 0,
+            seconds: Math.round(s.processing_seconds || 0),
+            desc: s.desc || '',
+            tags: s.tags || [],
+            sensor: s.sensor || 'enmap',
+            available: s.available !== false,
+          })))
+        }
+      } catch (err) {
+        console.error('Failed to load demo scenes:', err)
+      } finally {
+        setLoadingDemo(false)
+      }
+    }
+    fetchDemoScenes()
+  }, [])
+
+  /* ── Load initial run from URL ─────────────────────────────────────────────── */
+  useEffect(() => {
+    if (!initialRunId || !loadingInitial) return
+    
+    // Validate run_id format
+    if (!initialRunId.trim() || initialRunId.length < 10) {
+      const patch = initialSensor === 'planet_tanager' ? patchTanager : patchEnmap
+      patch({ 
+        enabled: true, 
+        stage: 'error', 
+        error: `Invalid run_id format: "${initialRunId}". Expected format: AGRQ-LIVE-API-YYYYMMDD-xxxxxx` 
+      })
+      setLoadingInitial(false)
+      return
+    }
+    
+    const loadRun = async () => {
+      try {
+        const sensorId = initialSensor || 'enmap' // Default to enmap if not specified
+        const patch = sensorId === 'enmap' ? patchEnmap : patchTanager
+        
+        // Enable the sensor
+        patch({ enabled: true, stage: 'processing' })
+        
+        // Fetch the run
+        const run = await getExperiment(initialRunId, undefined, sensorId)
+        
+        patch({ run, stage: run.status === 'completed' ? 'done' : run.status === 'failed' ? 'error' : 'processing' })
+        
+        if (run.status === 'failed') {
+          patch({ error: run.error ?? 'Processing failed.' })
+        }
+        
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Failed to load run'
+        const patch = initialSensor === 'planet_tanager' ? patchTanager : patchEnmap
+        
+        // Better error messages
+        const errorMsg = msg.includes('404') || msg.includes('not found')
+          ? `Run "${initialRunId}" not found. It may have expired or the ID is incorrect.`
+          : msg.includes('timeout') || msg.includes('Timeout')
+          ? 'Request timed out. The server may be busy. Please try again.'
+          : msg.includes('Network') || msg.includes('fetch')
+          ? 'Network error. Check your connection and try again.'
+          : `Failed to load run: ${msg}`
+        
+        patch({ stage: 'error', error: errorMsg, enabled: true })
+      } finally {
+        setLoadingInitial(false)
+      }
+    }
+    
+    loadRun()
+  }, [initialRunId, initialSensor, loadingInitial, patchEnmap, patchTanager])
 
   /* File acceptance */
   function acceptFile(sensorId: SensorId, candidate?: File) {
@@ -938,11 +1338,63 @@ export default function DualSensorUploadPanel() {
     
     // Use chunked upload for files > 100 MB to avoid SSL timeout
     const USE_CHUNKED = state.file.size > 100 * 1024 * 1024
+
+  /* ── Demo Analysis Handler ─────────────────────────────────────────────────── */
+  async function runDemoAnalysis(scene: DemoScene) {
+    const sensorId = scene.sensor
+    const patch = sensorId === 'enmap' ? patchEnmap : patchTanager
+    
+    // Enable sensor and show processing
+    patch({ enabled: true, stage: 'processing', error: null, run: null, geojson: null, file: null })
+    setShowDemo(false) // Hide demo section after selection
+    
+    try {
+      // Call demo API
+      const res = await fetch(`${API_BASE}/api/analyse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          scene: scene.scene_id, 
+          sensor: sensorId 
+        })
+      })
+      
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}))
+        throw new Error(error.error || `Demo analysis failed (HTTP ${res.status})`)
+      }
+      
+      const result = await res.json()
+      
+      // Fetch full run details
+      const run = await getExperiment(result.run_id, undefined, sensorId)
+      
+      patch({ run, stage: 'done' })
+      
+      // Load GeoJSON if zones exist
+      if (run.zones && run.zones.length > 0 && run.scenes?.[0]) {
+        patch({ loadingGeo: true })
+        try {
+          const geo = await getGeoJson(result.run_id, run.scenes[0])
+          patch({ geojson: geo, loadingGeo: false })
+        } catch (geoErr) {
+          console.warn('Failed to load GeoJSON:', geoErr)
+          patch({ loadingGeo: false })
+        }
+      }
+      
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : 'Demo analysis failed'
+      patch({ 
+        stage: 'error', 
+        error: errorMsg
+      })
+    }
+  }
     
     if (USE_CHUNKED) {
       // Chunked upload for large files
-      const { uploadChunked } = await import('@/lib/chunkedUpload')
-      const handle = uploadChunked(sensorId, state.file, (chunkProgress) => {
+      const handle = uploadChunked(sensorId, state.file, (chunkProgress: ChunkedUploadProgress) => {
         // Convert chunked progress to standard UploadProgress
         patch({
           progress: {
@@ -971,10 +1423,27 @@ export default function DualSensorUploadPanel() {
         
       } catch (cause) {
         if (cause instanceof DOMException && cause.name === 'AbortError') {
-          patch({ stage: 'idle', error: 'Upload cancelled. You may retry.' })
+          patch({ stage: 'idle', error: 'Upload cancelled. You may retry with the same file.' })
         } else {
-          const msg = cause instanceof Error ? cause.message : 'Upload failed'
-          patch({ stage: 'error', error: msg })
+          const errMsg = cause instanceof Error ? cause.message : 'Upload failed'
+          
+          // Better error messages for chunked upload
+          let userMsg = errMsg
+          if (errMsg.includes('Init failed') || errMsg.includes('upload_id')) {
+            userMsg = 'Failed to initialize chunked upload. The server may be busy. Please try again.'
+          } else if (errMsg.includes('Chunk') && errMsg.includes('failed')) {
+            const chunkMatch = errMsg.match(/Chunk (\d+)/)
+            const chunkNum = chunkMatch ? chunkMatch[1] : 'unknown'
+            userMsg = `Upload failed at chunk ${chunkNum}. This may be due to network issues. Retry to resume from last successful chunk.`
+          } else if (errMsg.includes('Complete failed')) {
+            userMsg = 'Upload completed but server failed to finalize. Contact support with your upload_id.'
+          } else if (errMsg.includes('timeout') || errMsg.includes('Timeout')) {
+            userMsg = 'Upload timed out. The file may be too large or connection too slow. Try splitting into smaller files or use a faster connection.'
+          } else if (errMsg.includes('Network') || errMsg.includes('fetch')) {
+            userMsg = 'Network error during upload. Check your connection and retry.'
+          }
+          
+          patch({ stage: 'error', error: userMsg })
         }
       } finally {
         uploadRefRef.current = null
@@ -1120,6 +1589,33 @@ export default function DualSensorUploadPanel() {
   const noSelection  = !enmapState.enabled && !tanagerState.enabled
 
   /* ── Render ─────────────────────────────────────────────────────────────────── */
+  
+  // Loading initial run from URL
+  if (loadingInitial) {
+    return (
+      <div className="flex flex-col overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-panel"
+        style={{ minHeight: '82vh' }}>
+        <div className="flex flex-1 items-center justify-center p-8">
+          <div className="text-center space-y-4">
+            <div className="relative mx-auto">
+              <div className="w-16 h-16 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin mx-auto" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <Satellite className="h-6 w-6 text-primary-400" />
+              </div>
+            </div>
+            <div>
+              <p className="text-base font-semibold text-surface-900 mb-1">Loading Analysis Results</p>
+              <p className="text-sm text-surface-500">Fetching run data from server…</p>
+              {initialRunId && (
+                <p className="text-xs text-surface-400 font-mono mt-2">{initialRunId}</p>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  
   return (
     <>
       <div className="flex flex-col overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-panel"
@@ -1208,8 +1704,58 @@ export default function DualSensorUploadPanel() {
 
             {/* Sensors */}
             <div className="p-4">
+              {/* Demo Mode Section */}
+              {showDemo && demoScenes.length > 0 && !anyDone && (
+                <div className="mb-6 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-primary-600" />
+                      <p className="section-label">Quick Demo - Instant Results</p>
+                    </div>
+                    <span className="badge bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">
+                      0.8s
+                    </span>
+                  </div>
+                  <p className="text-xs text-surface-500 leading-relaxed">
+                    Try pre-computed demo scenes for instant results. Perfect for presentations and quick testing.
+                  </p>
+                  
+                  {loadingDemo ? (
+                    <div className="flex items-center justify-center py-8">
+                      <Loader2 className="h-5 w-5 animate-spin text-primary-500" />
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {demoScenes
+                        .filter(s => s.available)
+                        .slice(0, 4)
+                        .map(scene => {
+                          const sensorDef = SENSORS.find(s => s.id === scene.sensor)!
+                          return (
+                            <DemoSceneCard
+                              key={scene.scene_id}
+                              scene={scene}
+                              sensor={sensorDef}
+                              onSelect={() => runDemoAnalysis(scene)}
+                              loading={false}
+                            />
+                          )
+                        })}
+                    </div>
+                  )}
+                  
+                  <div className="pt-2 border-t border-surface-200">
+                    <p className="text-[10px] text-surface-400 italic leading-relaxed">
+                      Demo scenes use pre-computed results for instant playback. For fresh analysis, upload your own file below.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="mb-3 flex items-center justify-between">
-                <p className="section-label">Select Sensors</p>
+                <p className="section-label">
+                  {showDemo && demoScenes.length > 0 ? 'Or Upload Your Own' : 'Select Sensors'}
+                </p>
                 <span className="text-[10px] text-surface-400">One or both</span>
               </div>
               <div className="space-y-3">

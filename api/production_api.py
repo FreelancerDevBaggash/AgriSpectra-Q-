@@ -33,6 +33,7 @@ Usage
 """
 
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -403,10 +404,49 @@ def upload():
             
             # Start processing in background
             import threading
-            from dual_sensor_runs import _process_dual_sensor_async
+            import sys
+            sys.path.insert(0, str(ROOT / "backend" / "api"))
+            from dual_sensor_runs import _process_run, JOB_SLOTS
+            
+            # Acquire slot before submitting
+            if not JOB_SLOTS.acquire(blocking=False):
+                final_path.unlink(missing_ok=True)
+                run_root.rmdir()
+                return jsonify({"error": "Job queue full; try again later"}), 429
+                
+            # Read metadata for processing
+            input_metadata = {"format": "HDF5", "size_bytes": bytes_written}
+            try:
+                import h5py
+                with h5py.File(final_path, "r") as h5:
+                    grid = h5.get("HDFEOS/GRIDS/HYP")
+                    fields = h5.get("HDFEOS/GRIDS/HYP/Data Fields")
+                    if grid and fields:
+                        # Get cube dimensions
+                        cube = None
+                        for name in ("surface_reflectance", "toa_radiance"):
+                            if name in fields:
+                                cube = fields[name]
+                                break
+                        if cube is None:
+                            for name, obj in fields.items():
+                                if hasattr(obj, 'shape') and len(obj.shape) == 3:
+                                    cube = obj
+                                    break
+                        if cube is not None:
+                            bands, height, width = cube.shape
+                            input_metadata.update({
+                                "bands": int(bands),
+                                "height": int(height),
+                                "width": int(width),
+                                "crs": f"EPSG:{int(grid.attrs.get('epsg_code', 0))}"
+                            })
+            except Exception:
+                pass
+            
             threading.Thread(
-                target=_process_dual_sensor_async,
-                args=(run_id, run_root, final_path, 'planet_tanager', scene_id),
+                target=_process_run,
+                args=(run_id, 'planet_tanager', final_path, scene_id, f.filename, hashlib.sha256(final_path.read_bytes()).hexdigest(), bytes_written, input_metadata),
                 daemon=True,
                 name=f"tanager-{run_id}"
             ).start()

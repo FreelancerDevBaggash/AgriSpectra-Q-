@@ -513,6 +513,48 @@ export default function IntelligencePage() {
               : 'Select one of the three verified EnMAP scenes below, or upload your own GeoTIFF. The engine returns ranked spectral-priority zones in 20–85 seconds depending on scene.'
             }
           </p>
+          
+          {/* NEW: Link to Sensor Upload with Demo Mode */}
+          <div className="mt-4 p-4 rounded-xl bg-gradient-to-r from-primary-50 to-teal-50 border border-primary-200">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-600 text-white">
+                <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/>
+                </svg>
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-sm font-bold text-surface-900 mb-1">
+                  🚀 New: Professional Demo Mode + Planet Tanager Support
+                </h3>
+                <p className="text-xs text-surface-600 leading-relaxed mb-2">
+                  Try our enhanced <strong>Sensor Upload</strong> interface with instant demo scenes for quick presentations, 
+                  plus full support for both <strong>EnMAP</strong> and <strong>Planet Tanager</strong> hyperspectral data.
+                </p>
+                <ul className="text-xs text-surface-600 space-y-1 mb-3">
+                  <li className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary-500 shrink-0" />
+                    <span><strong>Demo Mode:</strong> Instant results (0.8s) for sales presentations</span>
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0" />
+                    <span><strong>Dual Sensor:</strong> EnMAP (30m) + Planet Tanager (5.4m)</span>
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-gold-500 shrink-0" />
+                    <span><strong>Admin Control:</strong> Manage demo scenes from /admin panel</span>
+                  </li>
+                </ul>
+                <a 
+                  href="/sensor-upload" 
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold shadow-sm hover:shadow-md transition-all">
+                  <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/>
+                  </svg>
+                  Go to Sensor Upload
+                </a>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 

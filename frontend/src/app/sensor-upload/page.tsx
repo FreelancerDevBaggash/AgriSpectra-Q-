@@ -1,8 +1,14 @@
 'use client'
 
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
 import DualSensorUploadPanel from '@/components/DualSensorUploadPanel'
 
-export default function SensorUploadPage() {
+function SensorUploadContent() {
+  const searchParams = useSearchParams()
+  const runId = searchParams.get('run_id')
+  const sensor = searchParams.get('sensor') as 'enmap' | 'planet_tanager' | null
+
   return (
     <div className="min-h-screen bg-surface-50" style={{ paddingTop: 'var(--nav-height)' }}>
 
@@ -13,10 +19,14 @@ export default function SensorUploadPage() {
             <div>
               <p className="section-label mb-1">AgriSpectra-Q · Live Scene Analysis</p>
               <h1 className="text-2xl font-bold tracking-tight text-surface-900 sm:text-3xl">
-                Hyperspectral Scene Upload
+                {runId ? 'Analysis Results' : 'Hyperspectral Scene Upload'}
               </h1>
               <p className="mt-1 text-sm text-surface-500">
-                EnMAP GeoTIFF · 224 bands · 30 m&ensp;—&ensp;Planet Tanager HDF5 · HDFEOS/HYP · 5.4 m
+                {runId ? (
+                  <span className="font-mono text-primary-600">{runId}</span>
+                ) : (
+                  'EnMAP GeoTIFF · 224 bands · 30 m—Planet Tanager HDF5 · HDFEOS/HYP · 5.4 m'
+                )}
               </p>
             </div>
             <div className="mt-3 flex flex-wrap gap-2 sm:mt-0">
@@ -34,7 +44,7 @@ export default function SensorUploadPage() {
 
       {/* ── Main workspace ──────────────────────────────────────────── */}
       <div className="mx-auto max-w-screen-xl px-4 py-6 sm:px-6 lg:px-8">
-        <DualSensorUploadPanel />
+        <DualSensorUploadPanel initialRunId={runId} initialSensor={sensor} />
       </div>
 
       {/* ── Footer note ─────────────────────────────────────────────── */}
@@ -43,5 +53,20 @@ export default function SensorUploadPage() {
         &ensp;·&ensp;AgriSpectra-Q © 2026
       </footer>
     </div>
+  )
+}
+
+export default function SensorUploadPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-surface-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-surface-600 font-medium">Loading…</p>
+        </div>
+      </div>
+    }>
+      <SensorUploadContent />
+    </Suspense>
   )
 }

@@ -274,6 +274,7 @@
 @keyframes fadeIn       { from { opacity: 0 } to { opacity: 1 } }
 @keyframes fadeUp       { from { opacity: 0; transform: translateY(24px) } to { opacity: 1; transform: translateY(0) } }
 @keyframes fadeUpSm     { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }
+@keyframes slideUp      { from { opacity: 0; transform: translateY(32px) } to { opacity: 1; transform: translateY(0) } }
 @keyframes slideRight   { from { opacity: 0; transform: translateX(-20px) } to { opacity: 1; transform: translateX(0) } }
 @keyframes scaleIn      { from { opacity: 0; transform: scale(.96) } to { opacity: 1; transform: scale(1) } }
 @keyframes float        { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-10px) } }
@@ -288,8 +289,10 @@
 .animate-spin               { animation: spin 1s linear infinite; }
 .animate-spin-slow          { animation: spin 3s linear infinite; }
 .animate-fade-in            { animation: fadeIn .4s ease-out both; }
+.animate-fadeIn             { animation: fadeIn .4s ease-out both; }
 .animate-fade-up            { animation: fadeUp .6s ease-out both; }
 .animate-fade-up-sm         { animation: fadeUpSm .4s ease-out both; }
+.animate-slideUp            { animation: slideUp .4s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .animate-slide-right        { animation: slideRight .5s ease-out both; }
 .animate-scale-in           { animation: scaleIn .3s ease-out both; }
 .animate-float              { animation: float 6s ease-in-out infinite; }
