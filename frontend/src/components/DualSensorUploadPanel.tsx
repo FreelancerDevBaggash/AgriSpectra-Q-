@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, ArrowRight, Check, ChevronRight, Download, FileImage,
   Info, Layers, LayoutGrid, Loader2, RefreshCw, RotateCcw, Satellite, Upload, X, Zap, Sparkles,
-  MapPin, BarChart3, Search, Filter, ChevronDown, ChevronUp,
+  MapPin, BarChart3, Search, Filter, ChevronDown, ChevronUp, PanelLeftClose, PanelLeftOpen,
+  ZoomIn, ZoomOut, ExternalLink,
 } from 'lucide-react'
 import ZoneMap, { type MapZone } from '@/components/ZoneMap'
 import {
@@ -128,19 +129,24 @@ function httpErrorMessage(status: number, sensor: SensorId | null): string {
 }
 
 function toMapZones(zones: ExperimentStatus['zones']): MapZone[] {
-  return (zones ?? []).map((z, i) => ({
-    zone_id:           String(z.zone_id ?? `zone-${i + 1}`),
-    priority_rank:     Number(z.priority_rank ?? z.rank ?? i + 1),
-    rank:              Number(z.rank ?? z.priority_rank ?? i + 1),
-    priority_category: String(z.priority_category ?? 'HIGH PRIORITY'),
-    mean_risk:         Number(z.mean_risk ?? 0),
-    max_risk:          Number(z.max_risk ?? z.mean_risk ?? 0),
-    pixel_count:       Number(z.pixel_count ?? 0),
-    approx_area_m2:    Number(z.approx_area_m2 ?? 0),
-    recommendation:    String(z.recommendation ?? 'Inspection candidate. Field verification required.'),
-    centroid_lon:      Number(z.centroid_lon ?? 0),
-    centroid_lat:      Number(z.centroid_lat ?? 0),
-  }))
+  const uniqueZones = new Map<string, MapZone>()
+  for (const [i, z] of (zones ?? []).entries()) {
+    const zone: MapZone = {
+      zone_id:           String(z.zone_id ?? `zone-${i + 1}`),
+      priority_rank:     Number(z.priority_rank ?? z.rank ?? i + 1),
+      rank:              Number(z.rank ?? z.priority_rank ?? i + 1),
+      priority_category: String(z.priority_category ?? 'HIGH PRIORITY'),
+      mean_risk:         Number(z.mean_risk ?? 0),
+      max_risk:          Number(z.max_risk ?? z.mean_risk ?? 0),
+      pixel_count:       Number(z.pixel_count ?? 0),
+      approx_area_m2:    Number(z.approx_area_m2 ?? 0),
+      recommendation:    String(z.recommendation ?? 'Inspection candidate. Field verification required.'),
+      centroid_lon:      Number(z.centroid_lon ?? 0),
+      centroid_lat:      Number(z.centroid_lat ?? 0),
+    }
+    if (!uniqueZones.has(zone.zone_id)) uniqueZones.set(zone.zone_id, zone)
+  }
+  return [...uniqueZones.values()]
 }
 
 function priorityColor(cat: string) {
@@ -218,6 +224,9 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
   const [imageLoaded, setImageLoaded] = useState(false)
   const [imageError, setImageError] = useState(false)
   const [downloading, setDownloading] = useState(false)
+  const [downloadError, setDownloadError] = useState(false)
+  const [zoom, setZoom] = useState(1)
+  const [imageDimensions, setImageDimensions] = useState<{ width: number; height: number } | null>(null)
 
   useEffect(() => {
     closeBtnRef.current?.focus()
@@ -241,7 +250,9 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
 
   const sensorDef = SENSORS.find(s => s.id === sensor)
   const handleDownload = async () => {
+    if (downloading) return
     setDownloading(true)
+    setDownloadError(false)
     try {
       const res = await fetch(artifactHref(atlas))
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -250,10 +261,12 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
       const a = document.createElement('a')
       a.href = url
       a.download = atlas.name
+      document.body.appendChild(a)
       a.click()
-      URL.revokeObjectURL(url)
-    } catch (err) {
-      alert(`Download failed: ${err instanceof Error ? err.message : err}`)
+      a.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    } catch {
+      setDownloadError(true)
     } finally {
       setDownloading(false)
     }
@@ -263,7 +276,7 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-900/70 p-2 sm:p-4 backdrop-blur-sm animate-fadeIn"
       onClick={e => { if (e.target === e.currentTarget) onClose() }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
-        className="flex max-h-[96dvh] sm:max-h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-xl sm:rounded-2xl bg-white shadow-2xl border border-surface-300 animate-slideUp">
+        className="flex h-[92dvh] max-h-[96dvh] w-[96vw] max-w-screen-2xl flex-col overflow-hidden rounded-xl sm:rounded-2xl bg-white shadow-2xl border border-surface-300 animate-slideUp">
 
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-2 sm:gap-4 border-b border-surface-200 bg-gradient-to-r from-surface-50 to-white px-3 sm:px-6 py-3 sm:py-4">
@@ -290,7 +303,7 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
         </div>
 
         {/* Science notice */}
-        <div className="shrink-0 flex items-start gap-2 border-b border-gold-200 bg-gradient-to-r from-gold-50 to-gold-50/50 px-3 sm:px-6 py-2 sm:py-3 text-xs text-surface-700">
+        <div className="shrink-0 flex items-start gap-2 border-b border-gold-200 bg-gold-50 px-3 sm:px-6 py-2 sm:py-3 text-xs text-surface-700">
           <Info className="mt-px h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-gold-600" />
           <span className="leading-5 text-xs sm:text-sm">
             <strong>Relative spectral priority</strong> derived from scene statistics only —{' '}
@@ -304,48 +317,72 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
           </span>
         </div>
 
-        {/* Image preview - Optimized for mobile */}
-        <div className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-surface-50 via-surface-100 to-surface-50 p-3 sm:p-6">
-          <div className="relative max-h-full max-w-full w-full">
-            {!imageLoaded && !imageError && (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <Loader2 className="h-6 w-6 sm:h-8 sm:w-8 animate-spin text-primary-500" />
-              </div>
-            )}
-            {imageError ? (
-              <div className="flex flex-col items-center gap-3 sm:gap-4 p-6 sm:p-12 bg-surface-50 rounded-xl border-2 border-dashed border-surface-300">
-                <div className="flex h-12 w-12 sm:h-16 sm:w-16 items-center justify-center rounded-full bg-red-100">
-                  <AlertTriangle className="h-6 w-6 sm:h-8 sm:w-8 text-red-600" />
+        {/* Atlas preview */}
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-900">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-surface-900/95 px-3 py-2 sm:px-5">
+            <div className="min-w-0 text-[11px] text-white/60">
+              <span className="font-medium text-white/85">Full-resolution preview</span>
+              {imageDimensions && <span className="ml-2 font-mono">{imageDimensions.width.toLocaleString()} × {imageDimensions.height.toLocaleString()} px</span>}
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button type="button" onClick={() => setZoom(value => Math.max(0.75, +(value - 0.25).toFixed(2)))} disabled={zoom <= 0.75 || imageError}
+                aria-label="Zoom out" title="Zoom out" className="flex h-8 w-8 items-center justify-center rounded-md border border-white/15 text-white/80 transition hover:bg-white/10 disabled:opacity-35">
+                <ZoomOut className="h-4 w-4" />
+              </button>
+              <button type="button" onClick={() => setZoom(1)} disabled={zoom === 1 || imageError}
+                aria-label={`Reset zoom, currently ${Math.round(zoom * 100)} percent`} className="min-w-14 rounded-md px-2 py-1.5 font-mono text-[11px] text-white/70 transition hover:bg-white/10 disabled:cursor-default">
+                {Math.round(zoom * 100)}%
+              </button>
+              <button type="button" onClick={() => setZoom(value => Math.min(2.5, +(value + 0.25).toFixed(2)))} disabled={zoom >= 2.5 || imageError}
+                aria-label="Zoom in" title="Zoom in" className="flex h-8 w-8 items-center justify-center rounded-md border border-white/15 text-white/80 transition hover:bg-white/10 disabled:opacity-35">
+                <ZoomIn className="h-4 w-4" />
+              </button>
+              <a href={artifactHref(atlas)} target="_blank" rel="noreferrer" aria-label="Open original atlas in a new tab" title="Open original"
+                className="ml-1 flex h-8 w-8 items-center justify-center rounded-md border border-white/15 text-white/80 transition hover:bg-white/10">
+                <ExternalLink className="h-4 w-4" />
+              </a>
+            </div>
+          </div>
+
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-3 sm:p-6">
+            <div className="relative flex min-h-full min-w-full items-center justify-center">
+              {!imageLoaded && !imageError && (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <Loader2 className="h-7 w-7 animate-spin text-primary-400" aria-label="Loading atlas preview" />
                 </div>
-                <div className="text-center space-y-2">
-                  <p className="text-sm font-semibold text-surface-900">Failed to Load Atlas</p>
-                  <p className="text-xs text-surface-500 max-w-sm">
-                    The spectral atlas image could not be loaded. This may be due to a network issue or the file may not be available.
-                  </p>
+              )}
+              {imageError ? (
+                <div className="flex max-w-md flex-col items-center gap-4 rounded-xl border border-white/15 bg-surface-800 p-7 text-center sm:p-10">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gold-400/10 text-gold-400">
+                    <AlertTriangle className="h-6 w-6" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-semibold text-white">Atlas preview unavailable</p>
+                    <p className="text-xs leading-relaxed text-white/60">The original image may still be downloadable, or you can retry loading the preview.</p>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button type="button" onClick={() => { setImageError(false); setImageLoaded(false) }} className="btn-outline gap-1.5 px-4 py-2 text-sm">
+                      <RotateCcw className="h-3.5 w-3.5" /> Retry preview
+                    </button>
+                    <button type="button" onClick={handleDownload} disabled={downloading} className="btn-outline gap-1.5 px-4 py-2 text-sm">
+                      <Download className="h-3.5 w-3.5" /> Download image
+                    </button>
+                  </div>
                 </div>
-                <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-                  <button onClick={() => { setImageError(false); setImageLoaded(false) }}
-                    className="btn-outline text-sm px-4 py-2 gap-1.5 justify-center">
-                    <RotateCcw className="h-3.5 w-3.5" /> Retry
-                  </button>
-                  <button onClick={handleDownload}
-                    disabled={downloading}
-                    className="btn-outline text-sm px-4 py-2 gap-1.5 justify-center">
-                    <Download className="h-3.5 w-3.5" /> Direct Download
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <img 
-                src={artifactHref(atlas)}
-                alt={`Spectral priority atlas for ${sensorDef?.name} run ${runId}. Relative spectral anomaly visualization — not an agricultural diagnosis.`}
-                className={`max-h-full w-full object-contain rounded-lg sm:rounded-xl shadow-2xl border border-surface-200 transition-opacity duration-300 ${
-                  imageLoaded ? 'opacity-100' : 'opacity-0'
-                }`}
-                onLoad={() => setImageLoaded(true)}
-                onError={() => setImageError(true)}
-              />
-            )}
+              ) : (
+                <img
+                  src={artifactHref(atlas)}
+                  alt={`Spectral priority atlas for ${sensorDef?.name} run ${runId}. Relative spectral anomaly visualization — not an agricultural diagnosis.`}
+                  className={`rounded-lg border border-white/10 object-contain shadow-2xl transition-opacity duration-300 ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
+                  style={{ width: zoom === 1 ? 'auto' : `${zoom * 100}%`, maxWidth: zoom === 1 ? '100%' : 'none', maxHeight: zoom === 1 ? '100%' : 'none' }}
+                  onLoad={event => {
+                    setImageLoaded(true)
+                    setImageDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+                  }}
+                  onError={() => setImageError(true)}
+                />
+              )}
+            </div>
           </div>
         </div>
 
@@ -370,6 +407,9 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
             </div>
           </div>
 
+          {downloadError && (
+            <p role="alert" className="px-3 pt-2 text-xs text-red-700 sm:px-6">Download failed. Check your connection and try again.</p>
+          )}
           {/* Action buttons - Stack on mobile */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 px-3 sm:px-6 py-3 sm:py-4">
             <p className="text-[11px] text-surface-400 leading-relaxed max-w-md hidden sm:block">
@@ -1081,7 +1121,7 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
       <div className="flex flex-1 flex-col lg:flex-row overflow-hidden" style={{ minHeight: 0 }}>
 
         {/* Map */}
-        <div className="relative flex-1" style={{ minHeight: '400px' }}>
+        <div className="relative min-h-[400px] flex-1" style={{ minWidth: 0 }}>
           {loadingGeo ? (
             <div className="flex h-full items-center justify-center gap-2 text-sm text-surface-500" role="status" aria-live="polite">
               <Loader2 className="h-4 w-4 animate-spin text-primary-500" /> Loading zone geometry…
@@ -1090,7 +1130,7 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
             <ZoneMap
               geojson={geojson} zones={mapZones}
               runId={run.run_id} scene={run.scene_id ?? run.run_id}
-              height={520}
+              height="100%"
               externalSelectedId={externalZoneId}
               onZoneSelect={zone => {
                 onActiveZone(zone)
@@ -1129,7 +1169,7 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-2 scroll-smooth" style={{ minHeight: 0, maxHeight: '600px' }}>
+          <div className="flex-1 overflow-y-auto p-4 space-y-2 scroll-smooth" style={{ minHeight: 0 }}>
 
             {/* Zones - Now with search, filter, and full list */}
             {activeTab === 'zones' && (
@@ -1565,6 +1605,7 @@ export default function DualSensorUploadPanel({
   const [viewMode,     setViewMode]     = useState<'single' | 'compare'>('single')
   const [activeSensor, setActiveSensor] = useState<SensorId>('enmap')
   const [sceneSummaryCollapsed, setSceneSummaryCollapsed] = useState(false)
+  const [uploadPanelCollapsed, setUploadPanelCollapsed] = useState(false)
 
   /* Bidirectional zone selection (PDF §5.0.2) */
   const [enmapZoneId,   setEnmapZoneId]   = useState<string | null>(null)
@@ -1591,6 +1632,10 @@ export default function DualSensorUploadPanel({
   const tanagerDone = tanagerState.stage === 'done'
   const bothDone    = enmapDone && tanagerDone
   const anyDone     = enmapDone || tanagerDone
+
+  useEffect(() => {
+    setUploadPanelCollapsed(anyDone)
+  }, [anyDone])
 
   /* ── Load initial run from URL ─────────────────────────────────────────────── */
   useEffect(() => {
@@ -1822,7 +1867,7 @@ export default function DualSensorUploadPanel({
           // If the run has no zones yet, extract them from GeoJSON feature properties.
           // The engine writes the full zone dict as each feature's properties.
           if (!state.run?.zones?.length && fc.features.length) {
-            const zonesFromGeo = fc.features
+            const zonesFromGeo = [...new Map(fc.features
               .filter(f => f.properties && f.properties.zone_id)
               .map((f, i) => {
                 const p = f.properties as Record<string, unknown>
@@ -1841,6 +1886,7 @@ export default function DualSensorUploadPanel({
                   threshold_type:    p.threshold_type ? String(p.threshold_type) : undefined,
                 }
               })
+              .map(zone => [zone.zone_id, zone] as const))].map(([, zone]) => zone)
             // Sort by priority_rank ascending (rank 1 = highest priority first)
             zonesFromGeo.sort((a, b) => a.priority_rank - b.priority_rank)
             patch({ run: { ...state.run!, zones: zonesFromGeo } })
@@ -1921,6 +1967,19 @@ export default function DualSensorUploadPanel({
           </div>
 
           <div className="flex items-center gap-2">
+            {anyDone && (
+              <button
+                type="button"
+                onClick={() => setUploadPanelCollapsed(collapsed => !collapsed)}
+                aria-label={uploadPanelCollapsed ? 'Show upload panel' : 'Hide upload panel'}
+                aria-expanded={!uploadPanelCollapsed}
+                aria-controls="analysis-upload-panel"
+                className="btn-outline gap-1.5 px-2.5 py-1.5 text-[11px]"
+              >
+                {uploadPanelCollapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">{uploadPanelCollapsed ? 'Show upload panel' : 'Hide upload panel'}</span>
+              </button>
+            )}
             {/* Compare toggle */}
             {bothDone && (
               <div className="flex rounded-lg border border-surface-200 bg-white p-0.5">
@@ -1959,7 +2018,10 @@ export default function DualSensorUploadPanel({
         <div className="flex flex-1 flex-col lg:flex-row overflow-hidden" style={{ minHeight: 0 }}>
 
           {/* ── LEFT: control panel ── */}
-          <aside className="flex w-full flex-col border-b border-surface-200 bg-surface-50 lg:w-72 lg:shrink-0 lg:border-b-0 lg:border-r lg:overflow-y-auto">
+          <aside
+            id="analysis-upload-panel"
+            className={`${uploadPanelCollapsed ? 'hidden' : 'flex'} w-full shrink-0 flex-col border-b border-surface-200 bg-surface-50 lg:w-80 lg:border-b-0 lg:border-r lg:overflow-y-auto`}
+          >
 
             {/* Step indicator */}
             <div className="border-b border-surface-200 bg-white px-5 py-4">

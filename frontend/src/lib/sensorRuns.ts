@@ -109,9 +109,12 @@ function adaptProdRun(raw: Record<string, unknown>, sensor: SensorId): Experimen
     rawStat === 'queued'     ? 'queued'     :
     'completed'
 
-  // scene_id — use first entry in scenes[] or the scene field
-  const scenes = Array.isArray(raw.scenes) ? raw.scenes as string[] : []
-  const sceneId = String(raw.scene_id ?? raw.scene ?? scenes[0] ?? runId)
+  // Production runs may return scenes as either string IDs or scene metadata objects.
+  const scenes = extractSceneIds(raw)
+  const summary = raw.summary && typeof raw.summary === 'object'
+    ? raw.summary as Record<string, unknown>
+    : {}
+  const sceneId = String(raw.scene_id ?? raw.scene ?? scenes[0] ?? summary.scene_id ?? runId)
 
   // artifacts — build from scene_stats file lists when available
   const artifacts: RunArtifact[] = buildArtifacts(runId, raw)
@@ -130,8 +133,8 @@ function adaptProdRun(raw: Record<string, unknown>, sensor: SensorId): Experimen
     status,
     phase:     status === 'processing' ? 'Analyzing scene…' : undefined,
     scene_id:  sceneId,
-    created_at: String(raw.timestamp ?? raw.created_at ?? ''),
-    updated_at: String(raw.timestamp ?? raw.updated_at ?? ''),
+    created_at: String(raw.timestamp ?? raw.created_at ?? raw.started_utc ?? summary.created_at ?? ''),
+    updated_at: String(raw.timestamp ?? raw.updated_at ?? summary.created_at ?? ''),
     error:     status === 'failed' ? String(raw.error ?? 'Processing failed.') : undefined,
     artifacts,
     zones,
@@ -144,9 +147,25 @@ function adaptProdRun(raw: Record<string, unknown>, sensor: SensorId): Experimen
  * Build a RunArtifact[] list from the prod server's known file structure.
  * GET /api/runs/<run_id>/files/<scene>/<filename>
  */
+function extractSceneIds(raw: Record<string, unknown>): string[] {
+  if (!Array.isArray(raw.scenes)) return []
+  return raw.scenes.flatMap(scene => {
+    if (typeof scene === 'string' && scene.trim()) return [scene]
+    if (scene && typeof scene === 'object' && 'scene' in scene) {
+      const id = (scene as { scene?: unknown }).scene
+      if (typeof id === 'string' && id.trim()) return [id]
+    }
+    return []
+  })
+}
+
 function buildArtifacts(runId: string, raw: Record<string, unknown>): RunArtifact[] {
   const artifacts: RunArtifact[] = []
-  const scenes: string[] = Array.isArray(raw.scenes) ? raw.scenes as string[] : []
+  const scenes = extractSceneIds(raw)
+  const fallbackScene = raw.scene_id ?? raw.scene
+  if (!scenes.length && typeof fallbackScene === 'string' && fallbackScene.trim()) {
+    scenes.push(fallbackScene)
+  }
   if (!scenes.length) return artifacts
 
   const knownFiles: Array<{ name: string; sizeBytes: number }> = [
@@ -156,6 +175,7 @@ function buildArtifacts(runId: string, raw: Record<string, unknown>): RunArtifac
     { name: 'inspection_budget.csv',  sizeBytes: 0 },
     { name: 'risk_map.tif',           sizeBytes: 0 },
     { name: 'priority_map.tif',       sizeBytes: 0 },
+    { name: 'spectral_atlas.png',     sizeBytes: 0 },
     { name: 'scene_statistics.json',  sizeBytes: 0 },
     { name: 'metrics.json',           sizeBytes: 0 },
   ]
