@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, useEffect, useCallback } from 'react'
+import { useRef, useState, useEffect, useCallback, useMemo } from 'react'
 import Map, { Source, Layer, Popup, NavigationControl, ScaleControl, MapRef } from 'react-map-gl/maplibre'
 import * as maplibregl from 'maplibre-gl'
 import type { MapLayerMouseEvent } from 'react-map-gl/maplibre'
@@ -28,12 +28,11 @@ const C = {
 // ── Risk scale ─────────────────────────────────────────────────────────────────
 
 const RISK: [number, string][] = [
-  [0.0, '#22c55e'],   // green  — low
-  [0.8, '#84cc16'],   // lime
-  [1.4, '#eab308'],   // yellow — medium
-  [1.9, '#f97316'],   // orange
-  [2.4, '#ef4444'],   // red    — high
-  [3.0, '#b91c1c'],   // deep red — critical
+  [0.0, '#2f9b72'],
+  [1.4, '#e5c653'],
+  [1.9, '#e7894f'],
+  [2.4, '#c94f58'],
+  [3.0, '#a83b45'],
 ]
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -129,7 +128,7 @@ interface ZoneMapProps {
   zones:              MapZone[]
   runId:              string
   scene:              string
-  height?:            number
+  height?:            number | string
   /** PDF §5.0.2 — set from outside to fly + highlight a zone by id */
   externalSelectedId?: string | null
   /** PDF §5.0.2 — called when user clicks a polygon on the map */
@@ -151,6 +150,27 @@ export default function ZoneMap({
   const [loaded,       setLoaded]       = useState(false)
   const [legendOpen,   setLegendOpen]   = useState(!isMobile)   // collapsed on mobile by default
   const [sheet,        setSheet]        = useState<MapZone | null>(null)  // bottom sheet / sidebar
+  const mapGeojson = useMemo(() => {
+    if (!geojson) return null
+    const zonesById = Object.fromEntries(zones.map(zone => [zone.zone_id, zone])) as Record<string, MapZone>
+    return {
+      ...geojson,
+      features: geojson.features.map(feature => {
+        const zoneId = feature.properties?.zone_id
+        const zone = typeof zoneId === 'string' ? zonesById[zoneId] : undefined
+        if (!zone) return feature
+        const featureRisk = Number(feature.properties?.mean_risk)
+        return {
+          ...feature,
+          properties: {
+            ...feature.properties,
+            mean_risk: Number.isFinite(featureRisk) ? featureRisk : zone.mean_risk,
+            priority_category: feature.properties?.priority_category ?? zone.priority_category,
+          },
+        }
+      }),
+    }
+  }, [geojson, zones])
 
   // sync legend default when screen resizes
   useEffect(() => { if (!sheet) setLegendOpen(!isMobile) }, [isMobile, sheet])
@@ -251,13 +271,13 @@ export default function ZoneMap({
 
   // ── Layer expressions — dark base map ─────────────────────────────────────
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const fillColor:   any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], '#60a5fa', ['==', ['get', 'zone_id'], hovId ?? ''], '#fbbf24', riskColorExpr()]
+  const fillColor:   any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], '#42c99a', ['==', ['get', 'zone_id'], hovId ?? ''], '#f1cd62', riskColorExpr()]
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const fillOpacity: any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], 0.88, ['==', ['get', 'zone_id'], hovId ?? ''], 0.82, 0.70]
+  const fillOpacity: any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], 0.9, ['==', ['get', 'zone_id'], hovId ?? ''], 0.82, 0.74]
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const lineColor:   any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], '#93c5fd', ['==', ['get', 'zone_id'], hovId ?? ''], '#fde68a', '#ffffff']
+  const lineColor:   any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], '#c5f4e2', ['==', ['get', 'zone_id'], hovId ?? ''], '#fff0b3', riskColorExpr()]
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const lineWidth:   any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], 3.0, ['==', ['get', 'zone_id'], hovId ?? ''], 2.2, 1.5]
+  const lineWidth:   any = ['case', ['==', ['get', 'zone_id'], selId ?? ''], 2.0, ['==', ['get', 'zone_id'], hovId ?? ''], 1.5, 0.45]
 
   const zoneCount = geojson?.features.length ?? 0
   const highCount = zones.filter(z => (z.priority_category || '').toLowerCase().includes('high')).length
@@ -299,7 +319,7 @@ export default function ZoneMap({
         mapStyle="https://tiles.openfreemap.org/styles/dark"
         initialViewState={initView()}
         style={{ width: '100%', height: '100%' }}
-        interactiveLayerIds={geojson ? ['zones-fill'] : []}
+        interactiveLayerIds={mapGeojson ? ['zones-fill'] : []}
         onLoad={() => {
           setLoaded(true)
           const map = mapRef.current?.getMap()
@@ -352,8 +372,8 @@ export default function ZoneMap({
         <NavigationControl position="top-right" showCompass visualizePitch />
         <ScaleControl position="bottom-right" unit="metric" />
 
-        {geojson && (
-          <Source id="zones" type="geojson" data={geojson}>
+        {mapGeojson && (
+          <Source id="zones" type="geojson" data={mapGeojson}>
             <Layer id="zones-fill"    type="fill" paint={{ 'fill-color': fillColor,  'fill-opacity': fillOpacity }} />
             <Layer id="zones-outline" type="line" paint={{ 'line-color': lineColor,  'line-width': lineWidth }}     />
           </Source>
@@ -440,10 +460,10 @@ function Toolbar({ onFit, zoneCount, highCount, hasData }: {
 // ── Legend ─────────────────────────────────────────────────────────────────────
 
 const LEGEND_ITEMS = [
-  { color: '#22c55e', label: 'Low',      sub: '< 1.0 σ'   },
-  { color: '#eab308', label: 'Medium',   sub: '1.0–2.0 σ' },
-  { color: '#f97316', label: 'High',     sub: '2.0–2.5 σ' },
-  { color: '#ef4444', label: 'Critical', sub: '> 2.5 σ'   },
+  { color: '#2f9b72', label: 'Low',      sub: '< 1.4 σ'   },
+  { color: '#e5c653', label: 'Medium',   sub: '1.4–1.9 σ' },
+  { color: '#e7894f', label: 'High',     sub: '1.9–2.4 σ' },
+  { color: '#c94f58', label: 'Critical', sub: '≥ 2.4 σ'   },
 ]
 
 function Legend({ open, onToggle, isMobile }: { open: boolean; onToggle: () => void; isMobile: boolean }) {
@@ -477,7 +497,7 @@ function Legend({ open, onToggle, isMobile }: { open: boolean; onToggle: () => v
             ))}
             {/* Selected / hovered */}
             <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 6, marginTop: 4 }} className="space-y-1">
-              {[{ color: '#60a5fa', label: 'Selected' }, { color: '#fbbf24', label: 'Hovered' }].map(({ color, label }) => (
+              {[{ color: '#42c99a', label: 'Selected' }, { color: '#f1cd62', label: 'Hovered' }].map(({ color, label }) => (
                 <div key={label} className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: color }} />
                   <span className="text-[11px]" style={{ color: C.text }}>{label}</span>
@@ -729,7 +749,8 @@ function BottomSheet({ zone, runId, scene, onClose }: { zone: MapZone; runId: st
               <span className="text-[10px] font-bold" style={{ color: hex }}>{riskLabel(zone.mean_risk)} · {pct.toFixed(0)}%</span>
             </div>
             <div className="h-2.5 rounded-full overflow-hidden" style={{ background: C.surfaceHi }}>
-              <div className="h-full rounded-full" style={{ width: `${pct}%`, background: 'linear-gradient(90deg,#22c55e,#eab308,#ef4444)' }} />
+          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: 'linear-gradient(90deg,#2f9b72,#e5c653,#e7894f,#c94f58)' }} />
+
             </div>
           </div>
 
