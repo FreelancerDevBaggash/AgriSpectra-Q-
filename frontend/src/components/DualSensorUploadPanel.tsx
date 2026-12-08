@@ -1375,8 +1375,14 @@ export default function DualSensorUploadPanel({
       if (run.zones && run.zones.length > 0 && run.scenes?.[0]) {
         patch({ loadingGeo: true })
         try {
-          const geo = await getGeoJson(result.run_id, run.scenes[0])
-          patch({ geojson: geo, loadingGeo: false })
+          // Find zones.geojson artifact
+          const geoArtifact = findArtifact(run, 'zones.geojson')
+          if (geoArtifact) {
+            const geo = await getGeoJson(result.run_id, geoArtifact)
+            patch({ geojson: geo, loadingGeo: false })
+          } else {
+            patch({ loadingGeo: false })
+          }
         } catch (geoErr) {
           console.warn('Failed to load GeoJSON:', geoErr)
           patch({ loadingGeo: false })
