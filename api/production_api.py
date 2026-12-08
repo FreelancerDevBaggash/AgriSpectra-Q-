@@ -219,14 +219,38 @@ def csv_index(run_id: str, filename: str):
     if not run_path:
         return jsonify({"error": "run not found"}), 404
     files = []
-    for scene_dir in sorted(p for p in run_path.iterdir() if p.is_dir()):
-        target = scene_dir / filename
+    
+    # For Tanager: single artifacts directory, no scenes
+    if sensor == "planet_tanager":
+        target = run_path / "artifacts" / filename
         if target.exists():
+            # Read manifest to get scene_id
+            manifest = run_path / "manifest.json"
+            scene_id = "artifacts"  # default
+            if manifest.exists():
+                import json
+                try:
+                    manifest_data = json.loads(manifest.read_text())
+                    scene_id = manifest_data.get("scene_id", "artifacts")
+                except:
+                    pass
+            
             files.append({
-                "scene":    scene_dir.name,
+                "scene":    scene_id,
                 "path":     str(target),
-                "download": f"/api/runs/{run_id}/files/{scene_dir.name}/{filename}",
+                "download": f"/api/runs/{run_id}/files/{scene_id}/{filename}",
             })
+    else:
+        # For EnMAP: multiple scene directories
+        for scene_dir in sorted(p for p in run_path.iterdir() if p.is_dir() and not p.name.startswith("_")):
+            target = scene_dir / filename
+            if target.exists():
+                files.append({
+                    "scene":    scene_dir.name,
+                    "path":     str(target),
+                    "download": f"/api/runs/{run_id}/files/{scene_dir.name}/{filename}",
+                })
+    
     return jsonify({"run_id": run_id, "live": True, "files": files})
 
 
@@ -519,11 +543,47 @@ def get_run(rid: str):
     if summary.exists():
         return app.response_class(summary.read_text(), mimetype="application/json")
     
-    # Check Tanager runs (sensor_uploads) - use status.json
+    # Check Tanager runs (sensor_uploads) - use status.json and transform to match frontend
     dual_sensor_dir = ROOT / "results" / "sensor_uploads" / rid
     status_json = dual_sensor_dir / "status.json"
     if status_json.exists():
-        return app.response_class(status_json.read_text(), mimetype="application/json")
+        import json
+        status = json.loads(status_json.read_text())
+        
+        # Transform to match frontend expectations
+        scene_id = status.get("scene_id", "upload")
+        
+        # Build scenes array for frontend
+        scenes_data = [{
+            "scene": scene_id,
+            "zones": status.get("provenance", {}).get("analysis_summary", {}).get("zones", {}).get("retained_components", 0),
+            "high_priority_pixels": status.get("provenance", {}).get("high_priority_pixels", 0),
+        }]
+        
+        # Build top-level zones array from manifest
+        zones_data = []
+        manifest_path = dual_sensor_dir / "manifest.json"
+        if manifest_path.exists():
+            try:
+                manifest = json.loads(manifest_path.read_text())
+                # Check if zones.csv or zones.geojson exists
+                for file_info in manifest.get("files", []):
+                    if file_info.get("name") in ["zones.csv", "zones.geojson"]:
+                        zones_data.append({
+                            "scene": scene_id,
+                            "file": file_info.get("name"),
+                            "url": f"/api/runs/{rid}/files/{scene_id}/{file_info.get('name')}"
+                        })
+            except:
+                pass
+        
+        # Add frontend-compatible fields
+        status["scenes"] = scenes_data
+        status["zones"] = zones_data
+        status["run_id"] = rid
+        status["live"] = True
+        
+        return jsonify(status)
     
     return jsonify({"error": "run not found"}), 404
 
@@ -573,7 +633,12 @@ def get_file(rid: str, scene: str, filename: str):
     if not run_path:
         return jsonify({"error": "run not found"}), 404
     
+    # For EnMAP: scene_xx/filename
     target = run_path / scene / filename
+    if not target.exists():
+        # For Tanager: artifacts/filename (no scene subdirectory)
+        target = run_path / "artifacts" / filename
+    
     if not target.exists():
         return jsonify({"error": "file not found"}), 404
     if request.method == "HEAD":
