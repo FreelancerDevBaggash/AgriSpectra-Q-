@@ -1134,8 +1134,8 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
               externalSelectedId={externalZoneId}
               onZoneSelect={zone => {
                 onActiveZone(zone)
+                onExternalZone(zone?.zone_id ?? null)
                 if (zone) {
-                  onExternalZone(zone.zone_id)
                   onTabChange('zones')
                   requestAnimationFrame(() => {
                     zoneRowRefs.current.get(zone.zone_id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
