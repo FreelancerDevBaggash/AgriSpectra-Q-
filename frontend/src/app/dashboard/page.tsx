@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { API_BASE, PROD_API_BASE } from '@/lib/config'
 import {
   MapPin, AlertTriangle, Download, RefreshCw,
-  BarChart3, List, ArrowLeft, ExternalLink,
+  BarChart3, List, ArrowLeft, ExternalLink, Map as MapIcon,
 } from 'lucide-react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell
@@ -134,7 +134,7 @@ function DashboardContent() {
   const [geojson, setGeojson] = useState<any | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'zones' | 'budget' | 'chart'>('zones')
+  const [activeTab, setActiveTab] = useState<'zones' | 'budget' | 'chart' | 'map'>('zones')
   const [techOpen, setTechOpen] = useState(false)
   const [zoneSearch, setZoneSearch] = useState('')
   const [zoneFilter, setZoneFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all')
@@ -291,21 +291,8 @@ function DashboardContent() {
     </div>
   )
 
-  // Highest-ranked zone is the inspection decision. CSV order is usually ranked;
-  // sort so a missing or shuffled file still answers "inspect first".
-  const topZone = zones.length
-    ? [...zones].sort((a, b) =>
-        (a.priority_rank ?? a.rank ?? Number.MAX_SAFE_INTEGER) -
-        (b.priority_rank ?? b.rank ?? Number.MAX_SAFE_INTEGER)
-      )[0]
-    : null
-  const topAreaHa = topZone
-    ? (() => {
-        const m2 = topZone.approx_area_m2 ?? topZone.area_m2
-        return m2 != null && Number.isFinite(m2) ? (m2 / 10000).toFixed(2) : null
-      })()
-    : null
-  const topIsInspect = (topZone?.priority_category || '').toLowerCase().includes('high')
+  // Top zone for the "inspect first" decision summary
+  const topZone = zones.length > 0 ? zones[0] : null
 
   return (
     <div className="min-h-screen bg-white">
@@ -371,97 +358,35 @@ function DashboardContent() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
-        {/* ── 1. DECISION — one zone, why, area, next action, then the map ── */}
+        {/* ── 1. DECISION SUMMARY — must come first per spec §6.5 / §10 ── */}
         <section>
           <p className="section-label mb-4">WHERE SHOULD I INSPECT FIRST?</p>
-          {zones.length === 0 || !topZone ? (
+          {zones.length === 0 ? (
             <p className="text-sm text-surface-500">
               No high-priority spectral zones were generated for this run.
               This does not indicate biological health. It means that no connected region crossed
               the configured relative threshold.
             </p>
           ) : (
-            <div className="grid lg:grid-cols-5 gap-4 items-stretch">
-              <div className={`lg:col-span-2 bg-white rounded-lg p-5 flex flex-col border-y border-r border-surface-200 border-l-4 ${topIsInspect ? 'border-l-gold-500' : 'border-l-teal-500'}`}>
-                <p className="text-xs font-bold tracking-widest text-gold-700 mb-3">
-                  {topIsInspect ? 'INSPECT THIS ZONE FIRST' : 'HIGHEST-RANKED ZONE'}
-                </p>
-                <div className="flex items-center gap-2 mb-2">
-                  <span
-                    className="w-8 h-8 rounded-full bg-surface-100 flex items-center justify-center text-sm font-bold text-surface-700 flex-shrink-0"
-                    aria-label={`Rank ${topZone.priority_rank ?? topZone.rank ?? 1}`}
-                  >
-                    <span aria-hidden="true">{topZone.priority_rank ?? topZone.rank ?? 1}</span>
-                  </span>
-                  <span className="font-mono font-semibold text-surface-900 text-sm truncate">{topZone.zone_id}</span>
-                  <span className={`text-xs px-1.5 py-0.5 rounded font-medium flex-shrink-0 ${priorityColor(topZone.priority_category)}`}>
-                    {topZone.priority_category || 'Unknown'}
-                  </span>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 sm:gap-6 pb-6 border-b border-surface-100">
+              {[
+                { label: 'High-priority zones',  value: highCount,                                              unit: '' },
+                { label: 'Top inspection focus', value: topZone?.zone_id ?? '—',                               unit: '' },
+                { label: 'Total spectral zones', value: zones.length,                                          unit: '' },
+                { label: 'Avg anomaly score',    value: avgRisk,                                               unit: 'σ' },
+                { label: 'Scene coverage',       value: sceneStats ? sceneStats.valid_pixels.toLocaleString() : '—', unit: ' px' },
+                { label: 'Processing time',      value: sceneStats ? sceneStats.processing_seconds.toFixed(1) : '—', unit: ' s' },
+              ].map(({ label, value, unit }) => (
+                <div key={label} className="min-w-0">
+                  <div className={`font-bold text-surface-900 tabular-nums truncate ${label === 'Top inspection focus' ? 'text-sm font-mono' : 'text-xl'}`} title={String(value)}>
+                    {value}{unit}
+                  </div>
+                  <div className="text-xs text-surface-500 mt-0.5">{label}</div>
                 </div>
-                <p className="text-sm text-surface-700 leading-relaxed mb-4">
-                  {topZone.recommendation || 'Highest spectral anomaly relative to this scene’s baseline. Field verification required before any intervention.'}
-                </p>
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs mb-5">
-                  <div>
-                    <dt className="text-surface-400">Area</dt>
-                    <dd className="font-semibold text-surface-900 tabular-nums">{topAreaHa ? `${topAreaHa} ha` : '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-surface-400">Mean anomaly</dt>
-                    <dd className="font-semibold text-surface-900 tabular-nums">
-                      {typeof topZone.mean_risk === 'number' ? `${topZone.mean_risk.toFixed(2)} σ` : '—'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-surface-400">Pixels</dt>
-                    <dd className="font-semibold text-surface-900 tabular-nums">{topZone.pixel_count ?? '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-surface-400">Other high-priority zones</dt>
-                    <dd className="font-semibold text-surface-900 tabular-nums">{Math.max(0, highCount - (topIsInspect ? 1 : 0))}</dd>
-                  </div>
-                </dl>
-                <a
-                  href={`/spectral-evidence?run_id=${runId}&scene=${scene}&zone_id=${encodeURIComponent(topZone.zone_id)}`}
-                  className="btn-primary mt-auto justify-center text-sm"
-                  aria-label={`Open spectral evidence for zone ${topZone.zone_id}`}
-                >
-                  Open spectral evidence
-                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                </a>
-              </div>
-              <div className="lg:col-span-3 min-h-[320px]">
-                <ZoneMap
-                  key={runId}
-                  geojson={geojson}
-                  zones={zones}
-                  runId={runId}
-                  scene={scene}
-                  height={420}
-                  externalSelectedId={topZone.zone_id}
-                />
-              </div>
+              ))}
             </div>
           )}
         </section>
-
-        {/* Scene context — operational counts, not the inspection decision */}
-        {zones.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 pb-6 border-b border-surface-100">
-            {[
-              { label: 'High-priority zones', value: String(highCount) },
-              { label: 'Total spectral zones', value: String(zones.length) },
-              { label: 'Avg anomaly score', value: `${avgRisk} σ` },
-              { label: 'Scene coverage', value: sceneStats ? `${sceneStats.valid_pixels.toLocaleString()} px` : '—' },
-              { label: 'Processing time', value: sceneStats ? `${sceneStats.processing_seconds.toFixed(1)} s` : '—' },
-            ].map(({ label, value }) => (
-              <div key={label} className="min-w-0">
-                <div className="text-sm font-semibold text-surface-800 tabular-nums truncate" title={value}>{value}</div>
-                <div className="text-xs text-surface-400 mt-0.5">{label}</div>
-              </div>
-            ))}
-          </div>
-        )}
 
         {/* Run metadata — compact inline, below decision */}
         {summary && (
@@ -491,7 +416,70 @@ function DashboardContent() {
           </div>
         )}
 
-        {/* ── 2. RANKED ZONES ── */}
+        {/* ── 2. GEOSPATIAL OUTPUTS — fetch+blob download (cross-origin safe) ── */}
+        <section>
+          <p className="section-label mb-4">GEOSPATIAL OUTPUTS</p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              {
+                label:    'Zone Boundaries',
+                sub:      'GeoJSON · georeferenced polygons',
+                url:      `${BASE}/api/runs/${runId}/files/${scene}/zones.geojson`,
+                filename: `${runId}_zones.geojson`,
+                icon: (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                ),
+              },
+              {
+                label:    'Inspection Budget',
+                sub:      'CSV · recall vs budget fraction',
+                url:      `${BASE}/api/runs/${runId}/files/${scene}/inspection_budget.csv`,
+                filename: `${runId}_inspection_budget.csv`,
+                icon: (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                ),
+              },
+              {
+                label:    'Full Run Report',
+                sub:      'JSON · run summary & metadata',
+                url:      `${BASE}/api/runs/${runId}/report`,
+                filename: `${runId}_report.json`,
+                icon: (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                ),
+              },
+            ].map(({ label, sub, url, filename, icon }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={async () => {
+                  try {
+                    const res = await fetch(url)
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                    const blob = await res.blob()
+                    const a = document.createElement('a')
+                    a.href = URL.createObjectURL(blob)
+                    a.download = filename
+                    a.click()
+                    URL.revokeObjectURL(a.href)
+                  } catch (err) {
+                    alert(`Download failed: ${err instanceof Error ? err.message : err}`)
+                  }
+                }}
+                className="flex items-center gap-3 px-4 py-3 bg-white border border-surface-200 rounded-lg hover:border-primary-300 hover:bg-primary-50/30 transition-colors group w-full text-left cursor-pointer"
+              >
+                <span className="text-surface-400 group-hover:text-primary-600 transition-colors flex-shrink-0">{icon}</span>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-surface-800 group-hover:text-primary-700 transition-colors">{label}</div>
+                  <div className="text-xs text-surface-400">{sub}</div>
+                </div>
+                <Download className="w-3.5 h-3.5 text-surface-300 group-hover:text-primary-500 transition-colors ml-auto flex-shrink-0" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* ── 3. RANKED ZONES ── */}
         <section>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">
@@ -507,6 +495,7 @@ function DashboardContent() {
             <div className="flex gap-1 bg-surface-50 border border-surface-200 rounded-lg p-0.5 self-start sm:self-auto overflow-x-auto">
               {([
                 { id: 'zones',  label: 'Zones',   icon: MapPin    },
+                { id: 'map',    label: 'Map',     icon: MapIcon   },
                 { id: 'chart',  label: 'Chart',   icon: BarChart3 },
                 { id: 'budget', label: 'Budget',  icon: List      },
               ] as const).map(({ id, label, icon: Icon }) => (
@@ -746,69 +735,17 @@ function DashboardContent() {
             </div>
           )}
 
-        </section>
-
-        {/* ── 3. GEOSPATIAL OUTPUTS — after the decision, not before it ── */}
-        <section>
-          <p className="section-label mb-4">GEOSPATIAL OUTPUTS</p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {[
-              {
-                label:    'Zone Boundaries',
-                sub:      'GeoJSON · georeferenced polygons',
-                url:      `${BASE}/api/runs/${runId}/files/${scene}/zones.geojson`,
-                filename: `${runId}_zones.geojson`,
-                icon: (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                ),
-              },
-              {
-                label:    'Inspection Budget',
-                sub:      'CSV · recall vs budget fraction',
-                url:      `${BASE}/api/runs/${runId}/files/${scene}/inspection_budget.csv`,
-                filename: `${runId}_inspection_budget.csv`,
-                icon: (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                ),
-              },
-              {
-                label:    'Full Run Report',
-                sub:      'JSON · run summary & metadata',
-                url:      `${BASE}/api/runs/${runId}/report`,
-                filename: `${runId}_report.json`,
-                icon: (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                ),
-              },
-            ].map(({ label, sub, url, filename, icon }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={async () => {
-                  try {
-                    const res = await fetch(url)
-                    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-                    const blob = await res.blob()
-                    const a = document.createElement('a')
-                    a.href = URL.createObjectURL(blob)
-                    a.download = filename
-                    a.click()
-                    URL.revokeObjectURL(a.href)
-                  } catch (err) {
-                    alert(`Download failed: ${err instanceof Error ? err.message : err}`)
-                  }
-                }}
-                className="flex items-center gap-3 px-4 py-3 bg-white border border-surface-200 rounded-lg hover:border-primary-300 hover:bg-primary-50/30 transition-colors group w-full text-left cursor-pointer"
-              >
-                <span className="text-surface-400 group-hover:text-primary-600 transition-colors flex-shrink-0">{icon}</span>
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-surface-800 group-hover:text-primary-700 transition-colors">{label}</div>
-                  <div className="text-xs text-surface-400">{sub}</div>
-                </div>
-                <Download className="w-3.5 h-3.5 text-surface-300 group-hover:text-primary-500 transition-colors ml-auto flex-shrink-0" aria-hidden="true" />
-              </button>
-            ))}
-          </div>
+          {/* Map tab — key=runId forces full remount on new run so fitBounds fires fresh */}
+          {activeTab === 'map' && (
+            <ZoneMap
+              key={runId}
+              geojson={geojson}
+              zones={zones}
+              runId={runId}
+              scene={scene}
+              height={520}
+            />
+          )}
         </section>
 
         {/* ── 4. TECHNICAL DETAILS DRAWER — spec §21 ── */}
