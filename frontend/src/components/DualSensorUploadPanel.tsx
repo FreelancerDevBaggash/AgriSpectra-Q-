@@ -1323,22 +1323,6 @@ export default function DualSensorUploadPanel({
     patch({ file: candidate })
   }
 
-  /* Upload + run
-   *
-   * Uses chunked upload for large files (>100MB) to avoid SSL timeout
-   * Falls back to regular upload for smaller files
-   */
-  async function runUpload(sensorId: SensorId) {
-    const state        = sensorId === 'enmap' ? enmapState : tanagerState
-    const patch        = sensorId === 'enmap' ? patchEnmap : patchTanager
-    const uploadRefRef = sensorId === 'enmap' ? enmapUploadRef : tanagerUploadRef
-    if (!state.file || state.stage === 'uploading' || state.stage === 'processing') return
-
-    patch({ error: null, run: null, geojson: null, stage: 'uploading', progress: null })
-    
-    // Use chunked upload for files > 100 MB to avoid SSL timeout
-    const USE_CHUNKED = state.file.size > 100 * 1024 * 1024
-
   /* ── Demo Analysis Handler ─────────────────────────────────────────────────── */
   async function runDemoAnalysis(scene: DemoScene) {
     const sensorId = scene.sensor
@@ -1397,6 +1381,22 @@ export default function DualSensorUploadPanel({
       })
     }
   }
+
+  /* Upload + run
+   *
+   * Uses chunked upload for large files (>100MB) to avoid SSL timeout
+   * Falls back to regular upload for smaller files
+   */
+  async function runUpload(sensorId: SensorId) {
+    const state        = sensorId === 'enmap' ? enmapState : tanagerState
+    const patch        = sensorId === 'enmap' ? patchEnmap : patchTanager
+    const uploadRefRef = sensorId === 'enmap' ? enmapUploadRef : tanagerUploadRef
+    if (!state.file || state.stage === 'uploading' || state.stage === 'processing') return
+
+    patch({ error: null, run: null, geojson: null, stage: 'uploading', progress: null })
+    
+    // Use chunked upload for files > 100 MB to avoid SSL timeout
+    const USE_CHUNKED = state.file.size > 100 * 1024 * 1024
     
     if (USE_CHUNKED) {
       // Chunked upload for large files
