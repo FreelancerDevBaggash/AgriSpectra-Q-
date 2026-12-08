@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, ArrowRight, Check, ChevronRight, Download, FileImage,
-  Info, Layers, LayoutGrid, Loader2, RotateCcw, Satellite, Upload, X, Zap, Sparkles,
+  Info, Layers, LayoutGrid, Loader2, RefreshCw, RotateCcw, Satellite, Upload, X, Zap, Sparkles,
   MapPin, BarChart3, Search, Filter, ChevronDown, ChevronUp,
 } from 'lucide-react'
 import ZoneMap, { type MapZone } from '@/components/ZoneMap'
@@ -179,85 +179,31 @@ function stageBadge(stage: RunStage): { text: string; cls: string } {
   return { text: 'Ready', cls: 'badge bg-surface-100 text-surface-500 border border-surface-200' }
 }
 
-/* ─── Zone Detail Card ───────────────────────────────────────────────────────── */
+/* ─── Zone Tooltip (Compact) ─────────────────────────────────────────────────── */
 function ZoneDetailCard({ zone, onClose }: { zone: MapZone & { threshold_type?: string }; onClose: () => void }) {
-  const rank   = zone.rank ?? zone.priority_rank
-  const areaHa = (zone.approx_area_m2 ?? 0) > 0 ? ((zone.approx_area_m2 ?? 0) / 10000).toFixed(2) : null
-  const pCls   = priorityColor(zone.priority_category)
+  const rank = zone.rank ?? zone.priority_rank
+  const pCls = priorityColor(zone.priority_category)
 
   return (
-    <div className="card text-sm">
-      <div className="flex items-center justify-between gap-2 border-b border-surface-100 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs font-bold text-surface-800">{zone.zone_id}</span>
-          {rank != null && <span className="chip">Rank #{rank}</span>}
-        </div>
-        <button type="button" onClick={onClose} aria-label="Close zone detail"
-          className="btn-ghost p-1 h-6 w-6 rounded">
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      <div className="space-y-3 p-4">
-        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold ${pCls}`}>
-          <span className={`h-1.5 w-1.5 rounded-full ${priorityDot(zone.priority_category)}`} />
-          {priorityLabelFull(zone.priority_category)}
-        </span>
-
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { label: 'Mean spectral score', value: zone.mean_risk.toFixed(3) },
-            { label: 'Max spectral score',  value: zone.max_risk.toFixed(3)  },
-          ].map(m => (
-            <div key={m.label} className="rounded-lg border border-surface-200 bg-surface-50 p-2.5 text-center">
-              <p className="text-[10px] text-surface-400 mb-1">{m.label}</p>
-              <p className="font-mono text-sm font-bold text-surface-800">{m.value}</p>
-              <p className="text-[9px] text-surface-400 mt-0.5">relative anomaly index</p>
-            </div>
-          ))}
-        </div>
-        <p className="text-xs text-surface-400 italic">
-          Spectral scores are relative anomaly indices within this scene — not agricultural severity indicators or disease confidence.
-        </p>
-
-        <div className="space-y-1.5">
-          {zone.pixel_count > 0 && (
-            <div className="flex justify-between text-xs">
-              <span className="text-surface-400">Pixel count</span>
-              <span className="text-surface-700">{zone.pixel_count.toLocaleString()} px</span>
-            </div>
-          )}
-          {areaHa && (
-            <div className="flex justify-between text-xs">
-              <span className="text-surface-400">Approx. area</span>
-              <span className="text-surface-700">{areaHa} ha</span>
-            </div>
-          )}
-          {zone.threshold_type && (
-            <div className="flex justify-between text-xs">
-              <span className="text-surface-400">Threshold rule</span>
-              <span className="font-mono text-xs text-surface-700">{zone.threshold_type}</span>
-            </div>
-          )}
-          {(zone.centroid_lon !== 0 || zone.centroid_lat !== 0) && (
-            <div className="flex justify-between text-xs">
-              <span className="text-surface-400">Centroid</span>
-              <span className="font-mono text-xs text-surface-600">{zone.centroid_lat?.toFixed(5)}, {zone.centroid_lon?.toFixed(5)}</span>
-            </div>
-          )}
-        </div>
-
-        {zone.recommendation && (
-          <div className="rounded-lg border border-gold-200 bg-gold-50 p-3">
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-gold-700">Recommendation</p>
-            <p className="text-xs leading-5 text-surface-700">{zone.recommendation}</p>
-          </div>
+    <div className="inline-flex items-center gap-2 rounded-lg border border-surface-200 bg-white/95 backdrop-blur-sm shadow-lg px-3 py-2">
+      <div className="flex items-center gap-2">
+        <span className="font-mono text-xs font-bold text-surface-800">{zone.zone_id}</span>
+        {rank != null && (
+          <span className="text-[10px] text-surface-500">#{rank}</span>
         )}
-
-        <p className="text-[11px] text-surface-400 italic leading-4">
-          Spectral priority ranking only. Underlying cause undetermined. Field verification required before any intervention.
-        </p>
+        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${pCls}`}>
+          <span className={`h-1 w-1 rounded-full ${priorityDot(zone.priority_category)}`} />
+          {zone.priority_category}
+        </span>
       </div>
+      <button 
+        type="button" 
+        onClick={onClose} 
+        aria-label="Close zone tooltip"
+        className="btn-ghost p-1 h-5 w-5 rounded hover:bg-surface-100"
+      >
+        <X className="h-3 w-3" />
+      </button>
     </div>
   )
 }
@@ -613,8 +559,7 @@ function SceneSummaryCard({ sensor, state, collapsed, onToggle }: {
           
           <div className="pt-2 border-t border-surface-100">
             <p className="text-[10px] text-surface-400 leading-relaxed">
-              <strong>Note:</strong> To analyze a new scene, scroll down and use the sensor selection panels below,
-              or use the "New Analysis" button in the results view.
+              Demo scenes use pre-computed results for instant playback. For fresh analysis, use the sensor panels below.
             </p>
           </div>
         </div>
@@ -1230,7 +1175,7 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
                       )}
                     </div>
                     {activeZone && (
-                      <div className="pt-1">
+                      <div className="absolute top-2 left-2 right-2 z-10 pointer-events-auto">
                         <ZoneDetailCard zone={activeZone} onClose={() => onActiveZone(null)} />
                       </div>
                     )}
@@ -1977,65 +1922,87 @@ export default function DualSensorUploadPanel({
                     />
                   )}
                   
-                  <div className="pt-2 border-t border-surface-200">
-                    <p className="text-[10px] text-surface-400 leading-relaxed mb-2">
-                      <strong>New Analysis:</strong> To analyze another scene, expand the sensor panels below or use the button in results view.
+                  {/* Start New Analysis Button */}
+                  <div className="pt-3 border-t border-surface-200">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // Reset both sensors to idle state
+                        patchEnmap({ enabled: false, file: null, stage: 'idle', error: null, run: null, geojson: null, progress: null })
+                        patchTanager({ enabled: false, file: null, stage: 'idle', error: null, run: null, geojson: null, progress: null })
+                        setEnmapZoneId(null)
+                        setEnmapZone(null)
+                        setTanagerZoneId(null)
+                        setTanagerZone(null)
+                      }}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition-colors shadow-sm"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                      Start New Analysis
+                    </button>
+                    <p className="text-[10px] text-surface-400 text-center mt-2">
+                      Upload a new scene or try a demo below
                     </p>
                   </div>
                 </div>
               )}
               
-              <div className="mb-3 flex items-center justify-between">
-                <p className="section-label">Select Sensors</p>
-                <span className="text-[10px] text-surface-400">One or both</span>
-              </div>
-              <div className="space-y-3">
+              {/* Select Sensors section - hidden when results are displayed */}
+              {!anyDone && (
+                <>
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className="section-label">Select Sensors</p>
+                    <span className="text-[10px] text-surface-400">One or both</span>
+                  </div>
+                  <div className="space-y-3">
 
-                {/* EnMAP */}
-                <SensorRunPanel
-                  sensor={enmapSensor} state={enmapState}
-                  onToggle={() => {
-                    if (enmapState.enabled) {
-                      patchEnmap({ enabled: false, file: null, stage: 'idle', error: null, run: null, geojson: null, progress: null })
-                      setEnmapZoneId(null); setEnmapZone(null)
-                    } else patchEnmap({ enabled: true, error: null })
-                  }}
-                  onFile={f => acceptFile('enmap', f)}
-                  onAnalyze={() => runUpload('enmap')}
-                  onRetry={() => { patchEnmap({ stage: 'idle', error: null, run: null, geojson: null, progress: null }); setEnmapZoneId(null); setEnmapZone(null) }}
-                  onCancel={() => enmapUploadRef.current?.abort()}
-                  onClearFile={() => patchEnmap({ file: null, error: null })}
-                  onOpenAtlas={() => setAtlasOpen('enmap')}
-                  atlasBtnRef={enmapAtlasBtnRef}
-                  globalBusy={tanagerState.stage === 'uploading' || tanagerState.stage === 'processing'}
-                />
+                    {/* EnMAP */}
+                    <SensorRunPanel
+                      sensor={enmapSensor} state={enmapState}
+                      onToggle={() => {
+                        if (enmapState.enabled) {
+                          patchEnmap({ enabled: false, file: null, stage: 'idle', error: null, run: null, geojson: null, progress: null })
+                          setEnmapZoneId(null); setEnmapZone(null)
+                        } else patchEnmap({ enabled: true, error: null })
+                      }}
+                      onFile={f => acceptFile('enmap', f)}
+                      onAnalyze={() => runUpload('enmap')}
+                      onRetry={() => { patchEnmap({ stage: 'idle', error: null, run: null, geojson: null, progress: null }); setEnmapZoneId(null); setEnmapZone(null) }}
+                      onCancel={() => enmapUploadRef.current?.abort()}
+                      onClearFile={() => patchEnmap({ file: null, error: null })}
+                      onOpenAtlas={() => setAtlasOpen('enmap')}
+                      atlasBtnRef={enmapAtlasBtnRef}
+                      globalBusy={tanagerState.stage === 'uploading' || tanagerState.stage === 'processing'}
+                    />
 
-                {/* Divider */}
-                <div className="flex items-center gap-3 py-0.5">
-                  <div className="flex-1 h-px bg-surface-200" />
-                  <span className="text-[10px] font-bold text-surface-400 uppercase tracking-widest">+</span>
-                  <div className="flex-1 h-px bg-surface-200" />
-                </div>
+                    {/* Divider */}
+                    <div className="flex items-center gap-3 py-0.5">
+                      <div className="flex-1 h-px bg-surface-200" />
+                      <span className="text-[10px] font-bold text-surface-400 uppercase tracking-widest">+</span>
+                      <div className="flex-1 h-px bg-surface-200" />
+                    </div>
 
-                {/* Planet Tanager */}
-                <SensorRunPanel
-                  sensor={tanagerSensor} state={tanagerState}
-                  onToggle={() => {
-                    if (tanagerState.enabled) {
-                      patchTanager({ enabled: false, file: null, stage: 'idle', error: null, run: null, geojson: null, progress: null })
-                      setTanagerZoneId(null); setTanagerZone(null)
-                    } else patchTanager({ enabled: true, error: null })
-                  }}
-                  onFile={f => acceptFile('planet_tanager', f)}
-                  onAnalyze={() => runUpload('planet_tanager')}
-                  onRetry={() => { patchTanager({ stage: 'idle', error: null, run: null, geojson: null, progress: null }); setTanagerZoneId(null); setTanagerZone(null) }}
-                  onCancel={() => tanagerUploadRef.current?.abort()}
-                  onClearFile={() => patchTanager({ file: null, error: null })}
-                  onOpenAtlas={() => setAtlasOpen('planet_tanager')}
-                  atlasBtnRef={tanagerAtlasBtnRef}
-                  globalBusy={enmapState.stage === 'uploading' || enmapState.stage === 'processing'}
-                />
-              </div>
+                    {/* Planet Tanager */}
+                    <SensorRunPanel
+                      sensor={tanagerSensor} state={tanagerState}
+                      onToggle={() => {
+                        if (tanagerState.enabled) {
+                          patchTanager({ enabled: false, file: null, stage: 'idle', error: null, run: null, geojson: null, progress: null })
+                          setTanagerZoneId(null); setTanagerZone(null)
+                        } else patchTanager({ enabled: true, error: null })
+                      }}
+                      onFile={f => acceptFile('planet_tanager', f)}
+                      onAnalyze={() => runUpload('planet_tanager')}
+                      onRetry={() => { patchTanager({ stage: 'idle', error: null, run: null, geojson: null, progress: null }); setTanagerZoneId(null); setTanagerZone(null) }}
+                      onCancel={() => tanagerUploadRef.current?.abort()}
+                      onClearFile={() => patchTanager({ file: null, error: null })}
+                      onOpenAtlas={() => setAtlasOpen('planet_tanager')}
+                      atlasBtnRef={tanagerAtlasBtnRef}
+                      globalBusy={enmapState.stage === 'uploading' || enmapState.stage === 'processing'}
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Help text */}
