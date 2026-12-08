@@ -1121,7 +1121,7 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
       <div className="flex flex-1 flex-col lg:flex-row overflow-hidden" style={{ minHeight: 0 }}>
 
         {/* Map */}
-        <div className="relative min-h-[400px] flex-1" style={{ minWidth: 0 }}>
+        <div className="relative h-[360px] shrink-0 lg:h-auto lg:min-h-0 lg:flex-1" style={{ minWidth: 0 }}>
           {loadingGeo ? (
             <div className="flex h-full items-center justify-center gap-2 text-sm text-surface-500" role="status" aria-live="polite">
               <Loader2 className="h-4 w-4 animate-spin text-primary-500" /> Loading zone geometry…
@@ -1154,7 +1154,7 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
         </div>
 
         {/* Right panel - with Stats tab */}
-        <aside className="flex w-full flex-col border-t border-surface-200 bg-white lg:w-72 xl:w-80 lg:border-l lg:border-t-0 overflow-hidden" style={{ minHeight: 0 }}>
+        <aside className="flex h-[28rem] w-full shrink-0 flex-col border-t border-surface-200 bg-white overflow-hidden lg:h-auto lg:w-72 xl:w-80 lg:shrink-0 lg:border-l lg:border-t-0" style={{ minHeight: 0 }}>
           <div className="flex border-b border-surface-200" role="tablist" aria-label="Results sections">
             {(['zones', 'stats', 'files', 'provenance'] as const).map(tab => (
               <button key={tab} type="button" onClick={() => onTabChange(tab)}
@@ -1952,7 +1952,7 @@ export default function DualSensorUploadPanel({
   
   return (
     <>
-      <div className="flex flex-col overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-panel"
+      <div className={`flex flex-col overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-panel ${anyDone ? 'lg:h-[82vh]' : ''}`}
         style={{ minHeight: '82vh' }}>
 
         {/* Top bar */}
