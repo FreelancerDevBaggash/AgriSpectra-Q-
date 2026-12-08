@@ -13,7 +13,7 @@ export interface RunHistoryEntry {
   scene:     string           // scene_id or "upload_xxxxxxxx" for uploads
   label:     string           // human-readable scene label or filename
   timestamp: string           // ISO 8601
-  source:    'scene' | 'upload'
+  source:    'scene' | 'upload' | 'demo'
 }
 
 const STORAGE_KEY    = 'agrispectra_runs'

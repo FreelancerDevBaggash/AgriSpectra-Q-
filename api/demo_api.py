@@ -415,6 +415,48 @@ def list_scenes():
     })
 
 
+@app.get("/api/demo/scenes")
+def demo_scenes():
+    """Endpoint specifically for demo scene discovery - returns both EnMAP and Tanager scenes."""
+    all_scenes = []
+    
+    # Add EnMAP scenes
+    for scene in SCENE_CATALOG:
+        all_scenes.append({
+            "scene_id": scene["scene_id"],
+            "label": scene.get("label", scene["scene_id"]),
+            "location": scene.get("location", "Unknown"),
+            "zones": scene.get("priority_zone_count", 0),
+            "seconds": int(scene.get("processing_seconds", 0)),
+            "desc": scene.get("desc", ""),
+            "tags": scene.get("tags", []),
+            "sensor": "enmap",
+            "available": scene.get("available", True),
+            "run_id": f"demo-enmap-{scene['scene_id']}",
+        })
+    
+    # Add Tanager scenes
+    for scene in SCENE_CATALOG_TANAGER:
+        all_scenes.append({
+            "scene_id": scene["scene_id"],
+            "label": scene.get("label", scene["scene_id"]),
+            "location": scene.get("location", "Unknown"),
+            "zones": scene.get("priority_zone_count", 0),
+            "seconds": int(scene.get("processing_seconds", 0)),
+            "desc": scene.get("desc", ""),
+            "tags": scene.get("tags", []),
+            "sensor": "planet_tanager",
+            "available": scene.get("available", True),
+            "run_id": f"demo-tanager-{scene['scene_id']}",
+        })
+    
+    return jsonify({
+        "scenes": all_scenes,
+        "enmap_count": len(SCENE_CATALOG),
+        "tanager_count": len(SCENE_CATALOG_TANAGER),
+    })
+
+
 @app.get("/api/status")
 def status():
     scenes_status = []
@@ -730,9 +772,10 @@ def admin_list_demo_tanager():
 def admin_set_demo():
     """
     Body JSON:
-      { "run_id": "AGRQ-LIVE-...", "scenes": ["scene_01", ...] }   ← specific scenes
-      { "run_id": "AGRQ-LIVE-..." }                                 ← all scenes in run
-    Copies files from results/live_matrix/<run_id>/ into api/demo_data/<run_id>/.
+      { "run_id": "AGRQ-LIVE-...", "scenes": ["scene_01", ...], "sensor": "enmap"|"planet_tanager" }
+      { "run_id": "AGRQ-LIVE-..." }  ← all scenes in run (defaults to enmap)
+    Copies files from results/live_matrix/<run_id>/ or results/sensor_uploads/<run_id>/
+    into api/demo_data/<run_id>/ or api/demo_data_tanager/<run_id>/.
     The demo API will serve this run as the new demo on the next request.
     """
     auth_err = _admin_auth()
@@ -740,12 +783,24 @@ def admin_set_demo():
 
     body    = request.get_json(silent=True) or {}
     run_id  = body.get("run_id", "")
+    sensor  = body.get("sensor", "enmap").lower()
+    
     if not run_id or not re.match(r'^AGRQ-[A-Z0-9a-z_-]+$', run_id):
         return jsonify({"error": "invalid run_id"}), 400
+    
+    if sensor not in ["enmap", "planet_tanager"]:
+        return jsonify({"error": "sensor must be 'enmap' or 'planet_tanager'"}), 400
 
-    src_run = RESULTS / run_id
+    # Determine source directory based on sensor
+    if sensor == "planet_tanager":
+        src_run = ROOT / "results" / "sensor_uploads" / run_id
+        demo_root = DEMO_DATA_TANAGER
+    else:
+        src_run = RESULTS / run_id
+        demo_root = DEMO_DATA_ROOT
+    
     if not src_run.exists():
-        return jsonify({"error": f"run not found in results/live_matrix/{run_id}"}), 404
+        return jsonify({"error": f"run not found in {src_run.relative_to(ROOT)}"}), 404
 
     # Discover scenes to copy
     requested = body.get("scenes")  # None → copy all
@@ -760,7 +815,7 @@ def admin_set_demo():
     if not scenes_to_copy:
         return jsonify({"error": "no valid scenes found in run"}), 400
 
-    dst_run = DEMO_DATA_ROOT / run_id
+    dst_run = demo_root / run_id
     dst_run.mkdir(parents=True, exist_ok=True)
 
     ALLOWED_COPY = {
@@ -1021,6 +1076,8 @@ def admin_list_live_runs():
     if auth_err: return auth_err
 
     runs = []
+    
+    # EnMAP runs from results/live_matrix/
     if RESULTS.exists():
         for run_dir in sorted(RESULTS.iterdir(), key=lambda d: d.stat().st_mtime, reverse=True):
             if not run_dir.is_dir(): continue
@@ -1044,6 +1101,61 @@ def admin_list_live_runs():
                 "scenes":       scenes_info,
                 "disk_kb":      round(total_bytes / 1024, 1),
                 "already_demo": already_demo,
+                "sensor":       "enmap",
+            })
+    
+    # Tanager runs from results/sensor_uploads/
+    sensor_uploads_path = ROOT / "results" / "sensor_uploads"
+    if sensor_uploads_path.exists():
+        for run_dir in sorted(sensor_uploads_path.iterdir(), key=lambda d: d.stat().st_mtime, reverse=True):
+            if not run_dir.is_dir(): continue
+            # Check if it's a Tanager run by looking for manifest with sensor info
+            manifest_path = None
+            for scene_dir in run_dir.iterdir():
+                if scene_dir.is_dir():
+                    mp = scene_dir / "manifest.json"
+                    if mp.exists():
+                        manifest_path = mp
+                        break
+            
+            if not manifest_path:
+                continue
+                
+            try:
+                manifest = json.loads(manifest_path.read_text())
+                sensor = manifest.get("sensor", "enmap")
+            except Exception:
+                sensor = "enmap"
+            
+            # Only include Tanager runs
+            if sensor != "planet_tanager":
+                continue
+            
+            # Build run info
+            summary_path = run_dir / "run_summary.json"
+            summary = {}
+            if summary_path.exists():
+                try:
+                    summary = json.loads(summary_path.read_text())
+                except Exception:
+                    pass
+            
+            scenes_info = []
+            for sd in sorted(d for d in run_dir.iterdir() if d.is_dir()):
+                s = _scene_stats_summary(sd)
+                if s: scenes_info.append(s)
+            if not scenes_info: continue
+            
+            total_bytes = sum(f.stat().st_size for f in run_dir.rglob("*") if f.is_file())
+            already_demo = (DEMO_DATA_TANAGER / run_dir.name).exists()
+            runs.append({
+                "run_id":       run_dir.name,
+                "status":       summary.get("status", "completed"),
+                "timestamp":    summary.get("timestamp", ""),
+                "scenes":       scenes_info,
+                "disk_kb":      round(total_bytes / 1024, 1),
+                "already_demo": already_demo,
+                "sensor":       "planet_tanager",
             })
 
     return jsonify({"runs": runs, "total": len(runs)})

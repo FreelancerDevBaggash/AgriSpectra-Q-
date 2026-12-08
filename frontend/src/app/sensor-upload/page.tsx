@@ -6,11 +6,12 @@ import DualSensorUploadPanel from '@/components/DualSensorUploadPanel'
 
 function SensorUploadContent() {
   const searchParams = useSearchParams()
-  const runId = searchParams.get('run_id')
+  // Support both 'run_id' (direct link) and 'demo_run_id' (from intelligence demo)
+  const runId = searchParams.get('run_id') || searchParams.get('demo_run_id')
   const sensor = searchParams.get('sensor') as 'enmap' | 'planet_tanager' | null
 
   return (
-    <div className="min-h-screen bg-surface-50" style={{ paddingTop: 'var(--nav-height)' }}>
+    <div className="min-h-screen bg-surface-50">
 
       {/* ── Page header ─────────────────────────────────────────────── */}
       <div className="border-b border-surface-200 bg-white">
@@ -46,12 +47,6 @@ function SensorUploadContent() {
       <div className="mx-auto max-w-screen-xl px-4 py-6 sm:px-6 lg:px-8">
         <DualSensorUploadPanel initialRunId={runId} initialSensor={sensor} />
       </div>
-
-      {/* ── Footer note ─────────────────────────────────────────────── */}
-      <footer className="border-t border-surface-200 bg-white px-4 py-4 text-center text-xs text-surface-400">
-        Spectral-priority candidates only — not an agronomic diagnosis. Field verification required.
-        &ensp;·&ensp;AgriSpectra-Q © 2026
-      </footer>
     </div>
   )
 }

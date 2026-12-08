@@ -181,8 +181,7 @@ export default function ZoneMap({
       mapRef.current.flyTo({ center: [zone.centroid_lon, zone.centroid_lat], zoom: 13, duration: 700 })
       setPopup({ lng: zone.centroid_lon, lat: zone.centroid_lat, zone })
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalSelectedId])
+  }, [externalSelectedId, loaded, geojson, zones, isMobile])
 
   // ── Viewport ──────────────────────────────────────────────────────────────
   const initView = useCallback(() => {
@@ -202,10 +201,10 @@ export default function ZoneMap({
   // fit whenever geojson arrives OR map finishes loading — whichever comes last
   // use a short delay so the map canvas is ready after tab-switch renders
   useEffect(() => {
-    if (!loaded || !geojson) return
+    if (!loaded || !geojson || externalSelectedId) return
     const t = setTimeout(fitAll, 120)
     return () => clearTimeout(t)
-  }, [loaded, geojson, fitAll])
+  }, [loaded, geojson, fitAll, externalSelectedId])
 
   // ── Events ────────────────────────────────────────────────────────────────
   const onMove = useCallback((e: MapLayerMouseEvent) => {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, ArrowRight, Check, ChevronRight, Download, FileImage,
   Info, Layers, LayoutGrid, Loader2, RotateCcw, Satellite, Upload, X, Zap, Sparkles,
+  MapPin, BarChart3, Search, Filter, ChevronDown, ChevronUp,
 } from 'lucide-react'
 import ZoneMap, { type MapZone } from '@/components/ZoneMap'
 import {
@@ -82,19 +83,6 @@ const SENSORS: SensorDef[] = [
   },
 ]
 
-/* ─── Demo Scene ─────────────────────────────────────────────────────────────── */
-interface DemoScene {
-  scene_id: string
-  label: string
-  location: string
-  zones: number
-  seconds: number
-  desc: string
-  tags: string[]
-  sensor: 'enmap' | 'planet_tanager'
-  available: boolean
-}
-
 /* ─── Per-sensor run state ───────────────────────────────────────────────────── */
 type RunStage = 'idle' | 'uploading' | 'processing' | 'done' | 'error'
 
@@ -171,9 +159,16 @@ function priorityDot(cat: string) {
 
 function priorityLabel(cat: string) {
   const c = cat.toUpperCase()
-  if (c.includes('HIGH') || c.includes('INSPECT')) return 'INSPECT'
+  if (c.includes('HIGH') || c.includes('INSPECT')) return 'VERY HIGH'
   if (c.includes('MED')  || c.includes('MONITOR')) return 'MONITOR'
-  return 'ABSTAIN'
+  return 'LOW'
+}
+
+function priorityLabelFull(cat: string) {
+  const c = cat.toUpperCase()
+  if (c.includes('HIGH') || c.includes('INSPECT')) return 'Inspection Priority: Very High (P95)'
+  if (c.includes('MED')  || c.includes('MONITOR')) return 'Inspection Priority: Medium (P80)'
+  return 'Inspection Priority: Low'
 }
 
 function stageBadge(stage: RunStage): { text: string; cls: string } {
@@ -206,24 +201,23 @@ function ZoneDetailCard({ zone, onClose }: { zone: MapZone & { threshold_type?: 
       <div className="space-y-3 p-4">
         <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold ${pCls}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${priorityDot(zone.priority_category)}`} />
-          {priorityLabel(zone.priority_category)}
-          <span className="font-normal text-surface-500">· {zone.priority_category}</span>
+          {priorityLabelFull(zone.priority_category)}
         </span>
 
         <div className="grid grid-cols-2 gap-2">
           {[
-            { label: 'Mean risk', value: zone.mean_risk.toFixed(3) },
-            { label: 'Max risk',  value: zone.max_risk.toFixed(3)  },
+            { label: 'Mean spectral score', value: zone.mean_risk.toFixed(3) },
+            { label: 'Max spectral score',  value: zone.max_risk.toFixed(3)  },
           ].map(m => (
             <div key={m.label} className="rounded-lg border border-surface-200 bg-surface-50 p-2.5 text-center">
               <p className="text-[10px] text-surface-400 mb-1">{m.label}</p>
               <p className="font-mono text-sm font-bold text-surface-800">{m.value}</p>
-              <p className="text-[9px] text-surface-400 mt-0.5">relative spectral score</p>
+              <p className="text-[9px] text-surface-400 mt-0.5">relative anomaly index</p>
             </div>
           ))}
         </div>
         <p className="text-xs text-surface-400 italic">
-          Risk scores are relative spectral priorities — not agricultural severity indicators.
+          Spectral scores are relative anomaly indices within this scene — not agricultural severity indicators or disease confidence.
         </p>
 
         <div className="space-y-1.5">
@@ -261,7 +255,7 @@ function ZoneDetailCard({ zone, onClose }: { zone: MapZone & { threshold_type?: 
         )}
 
         <p className="text-[11px] text-surface-400 italic leading-4">
-          Relative spectral priority only. Underlying cause undetermined. Field verification required before any intervention.
+          Spectral priority ranking only. Underlying cause undetermined. Field verification required before any intervention.
         </p>
       </div>
     </div>
@@ -467,78 +461,6 @@ function AtlasDialog({ atlas, runId, sensor, onClose }: {
   )
 }
 
-/* ─── Demo Scene Card ────────────────────────────────────────────────────────── */
-function DemoSceneCard({ scene, sensor, onSelect, loading }: {
-  scene: DemoScene
-  sensor: SensorDef
-  onSelect: () => void
-  loading: boolean
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      disabled={loading || !scene.available}
-      className={`group relative flex flex-col gap-2 rounded-xl border-2 p-4 text-left transition-all ${
-        scene.available
-          ? `${sensor.accentBorder} ${sensor.accentBg} hover:shadow-md hover:scale-[1.02]`
-          : 'border-surface-200 bg-surface-50 opacity-50 cursor-not-allowed'
-      } ${loading ? 'opacity-60 cursor-wait' : ''}`}
-    >
-      {/* Header */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${sensor.accentBg} ${sensor.accentText} border ${sensor.accentBorder}`}>
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-surface-900 truncate">{scene.label}</p>
-            <p className="text-[10px] text-surface-500 truncate">{scene.location}</p>
-          </div>
-        </div>
-        {loading && (
-          <Loader2 className={`h-4 w-4 animate-spin ${sensor.accentText} shrink-0`} />
-        )}
-      </div>
-
-      {/* Stats */}
-      <div className="flex items-center gap-3 text-xs text-surface-600">
-        <span className="flex items-center gap-1">
-          <LayoutGrid className="h-3 w-3" />
-          {scene.zones} zones
-        </span>
-        <span className="flex items-center gap-1">
-          <Zap className="h-3 w-3" />
-          {scene.seconds}s
-        </span>
-      </div>
-
-      {/* Description */}
-      {scene.desc && (
-        <p className="text-xs text-surface-500 line-clamp-2">{scene.desc}</p>
-      )}
-
-      {/* Tags */}
-      {scene.tags && scene.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {scene.tags.slice(0, 3).map(tag => (
-            <span key={tag} className="text-[10px] px-1.5 py-0.5 rounded bg-surface-100 text-surface-600">
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Demo badge */}
-      <div className="absolute top-2 right-2">
-        <span className="badge bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">
-          DEMO
-        </span>
-      </div>
-    </button>
-  )
-}
-
 /* ─── Progress bar ───────────────────────────────────────────────────────────── */
 function ProgressBar({ progress }: { progress: UploadProgress | null }) {
   const [speed, setSpeed] = useState<number>(0)
@@ -601,6 +523,99 @@ function ProgressBar({ progress }: { progress: UploadProgress | null }) {
           <div className="flex items-center gap-2 tabular-nums">
             {speed > 0 && <span className="text-teal-600">{formatSpeed(speed)}</span>}
             {eta > 0 && eta < 7200 && <span className="text-gold-600">ETA {formatEta(eta)}</span>}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ─── Scene Summary Card (Collapsible) - Replaces upload panel after results ─── */
+function SceneSummaryCard({ sensor, state, collapsed, onToggle }: {
+  sensor: SensorDef
+  state: SensorRunState
+  collapsed: boolean
+  onToggle: () => void
+}) {
+  if (!state.run || !state.enabled) return null
+  
+  const { run, file } = state
+  const sceneId = run.scene_id ?? run.scenes?.[0] ?? 'Unknown'
+  const created = run.created_at ? new Date(run.created_at).toLocaleString() : null
+  
+  return (
+    <div className={`rounded-xl border-2 ${sensor.accentBorder} ${sensor.accentBg} overflow-hidden`}>
+      {/* Header - always visible */}
+      <button
+        type="button"
+        onClick={onToggle}
+        className="w-full flex items-center justify-between gap-2 px-4 py-3 hover:bg-opacity-80 transition-colors">
+        <div className="flex items-center gap-2 min-w-0">
+          <sensor.Icon className={`h-4 w-4 ${sensor.accentText} shrink-0`} />
+          <div className="min-w-0 text-left">
+            <p className="text-sm font-bold text-surface-900 truncate">{sensor.name} Result</p>
+            <p className="text-[10px] text-surface-500 truncate font-mono">{run.run_id}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="badge badge-live text-[10px]">Complete</span>
+          {collapsed ? <ChevronDown className="h-4 w-4 text-surface-400" /> : <ChevronUp className="h-4 w-4 text-surface-400" />}
+        </div>
+      </button>
+      
+      {/* Expandable content */}
+      {!collapsed && (
+        <div className="border-t border-surface-200 bg-white p-4 space-y-3">
+          <div className="space-y-2 text-xs">
+            <div>
+              <span className="font-semibold text-surface-500">Scene:</span>
+              <span className="ml-2 text-surface-700">{sceneId}</span>
+            </div>
+            
+            {file && (
+              <div>
+                <span className="font-semibold text-surface-500">Original File:</span>
+                <span className="ml-2 text-surface-700 font-mono text-[11px]">{file.name}</span>
+                <p className="ml-2 mt-0.5 text-[10px] text-surface-400 italic">
+                  ({formatBytes(file.size)}) — File not stored after analysis (privacy)
+                </p>
+              </div>
+            )}
+            
+            {!file && (
+              <div>
+                <span className="font-semibold text-surface-500">Original File:</span>
+                <span className="ml-2 text-surface-400 italic text-[11px]">Not retained (privacy policy)</span>
+              </div>
+            )}
+            
+            {created && (
+              <div>
+                <span className="font-semibold text-surface-500">Analysis Date:</span>
+                <span className="ml-2 text-surface-700">{created}</span>
+              </div>
+            )}
+            
+            <div>
+              <span className="font-semibold text-surface-500">Zones Detected:</span>
+              <span className="ml-2 text-surface-700 font-bold">{run.zones?.length ?? 0}</span>
+            </div>
+            
+            {run.status && (
+              <div>
+                <span className="font-semibold text-surface-500">Status:</span>
+                <span className={`ml-2 ${run.status === 'completed' ? 'text-primary-600' : 'text-gold-600'}`}>
+                  {run.status.charAt(0).toUpperCase() + run.status.slice(1)}
+                </span>
+              </div>
+            )}
+          </div>
+          
+          <div className="pt-2 border-t border-surface-100">
+            <p className="text-[10px] text-surface-400 leading-relaxed">
+              <strong>Note:</strong> To analyze a new scene, scroll down and use the sensor selection panels below,
+              or use the "New Analysis" button in the results view.
+            </p>
           </div>
         </div>
       )}
@@ -831,24 +846,71 @@ function ArtifactRow({ artifact }: { artifact: RunArtifact }) {
 }
 
 /* ─── Results Panel ──────────────────────────────────────────────────────────── */
-function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, onTabChange, onExternalZone, onActiveZone, zoneRowRefs }: {
+function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, onTabChange, onExternalZone, onActiveZone, zoneRowRefs, onOpenAtlas }: {
   sensor:         SensorDef
   state:          SensorRunState
   externalZoneId: string | null
   activeZone:     MapZone | null
-  activeTab:      'zones' | 'files' | 'provenance'
-  onTabChange:    (t: 'zones' | 'files' | 'provenance') => void
+  activeTab:      'zones' | 'files' | 'provenance' | 'stats'
+  onTabChange:    (t: 'zones' | 'files' | 'provenance' | 'stats') => void
   onExternalZone: (id: string | null) => void
   onActiveZone:   (z: MapZone | null) => void
   zoneRowRefs:    React.MutableRefObject<Map<string, HTMLButtonElement>>
+  onOpenAtlas:    () => void
 }) {
   const { run, geojson, loadingGeo } = state
   const [linkCopied, setLinkCopied] = useState(false)
+  const [sceneStats, setSceneStats] = useState<any | null>(null)
+  const [zoneSearch, setZoneSearch] = useState('')
+  const [zoneFilter, setZoneFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all')
   
   if (!run) return null
   const mapZones    = useMemo(() => toMapZones(run.zones), [run.zones])
   const zonesGeoJson = findArtifact(run, 'zones.geojson')
   const zonesCsv    = findArtifact(run, 'zones.csv')
+  const atlas       = findArtifact(run, 'spectral_atlas.png')
+  
+  // Filter actual available files only - P0 fix for broken download links
+  const availableFiles = useMemo(() => {
+    if (!run.artifacts) return []
+    // Only show files that actually exist and are downloadable
+    const allowedExtensions = ['.csv', '.geojson', '.json', '.png']
+    return run.artifacts.filter(art => {
+      const ext = art.name.split('.').pop()?.toLowerCase()
+      return ext && allowedExtensions.includes(`.${ext}`)
+    })
+  }, [run.artifacts])
+  
+  // Filter zones based on search and category
+  const filteredZones = useMemo(() => {
+    return mapZones.filter(z => {
+      // Search filter
+      const matchesSearch = !zoneSearch.trim() ||
+        z.zone_id.toLowerCase().includes(zoneSearch.toLowerCase())
+      
+      // Category filter
+      const matchesFilter =
+        zoneFilter === 'all' ||
+        (zoneFilter === 'high'   && (z.priority_category?.toLowerCase().includes('high') || z.priority_category?.toLowerCase().includes('inspect'))) ||
+        (zoneFilter === 'medium' && (z.priority_category?.toLowerCase().includes('medium') || z.priority_category?.toLowerCase().includes('monitor'))) ||
+        (zoneFilter === 'low'    && (!z.priority_category?.toLowerCase().includes('high') && !z.priority_category?.toLowerCase().includes('medium') && !z.priority_category?.toLowerCase().includes('inspect') && !z.priority_category?.toLowerCase().includes('monitor')))
+      
+      return matchesSearch && matchesFilter
+    })
+  }, [mapZones, zoneSearch, zoneFilter])
+  
+  // Load scene statistics
+  useEffect(() => {
+    if (!run || !run.run_id) return
+    const sceneId = run.scene_id ?? run.scenes?.[0] ?? 'scene_01'
+    const artifact = findArtifact(run, 'scene_statistics.json')
+    if (!artifact) return // No artifact, skip loading
+    
+    fetch(artifactHref(artifact))
+      .then(res => res.ok ? res.json() : null)
+      .then(data => setSceneStats(data))
+      .catch(() => setSceneStats(null))
+  }, [run])
 
   const copyShareLink = useCallback(() => {
     if (!run) return
@@ -899,50 +961,102 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
     }
   }
 
+  // Calculate statistics
+  const highCount = mapZones.filter(z => z.priority_category?.toLowerCase().includes('high') || z.priority_category?.toLowerCase().includes('inspect')).length
+  const medCount = mapZones.filter(z => z.priority_category?.toLowerCase().includes('medium') || z.priority_category?.toLowerCase().includes('monitor')).length
+  const avgRisk = mapZones.length ? (mapZones.reduce((a, z) => a + (z.mean_risk || 0), 0) / mapZones.length).toFixed(2) : '—'
+  const totalPixels = mapZones.reduce((a, z) => a + (z.pixel_count || 0), 0)
+  const totalArea = mapZones.reduce((a, z) => a + (z.approx_area_m2 || 0), 0)
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden" style={{ minHeight: 0 }}>
 
-      {/* Results header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-200 bg-white px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${sensor.accentBorder} ${sensor.accentBg} ${sensor.accentText}`}>
-            <sensor.Icon className="h-3.5 w-3.5" />{sensor.name}
-          </span>
-          <span className="font-mono text-xs text-surface-400">{run.run_id}</span>
-          {run.scene_id && <span className="text-xs text-surface-500">{run.scene_id}</span>}
-          <span className={`text-xs font-semibold ${sensor.accentText}`}>
-            {run.zones?.length ?? 0} inspection {(run.zones?.length ?? 0) === 1 ? 'candidate' : 'candidates'}
-          </span>
+      {/* Results header with key statistics */}
+      <div className="border-b border-surface-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${sensor.accentBorder} ${sensor.accentBg} ${sensor.accentText}`}>
+              <sensor.Icon className="h-3.5 w-3.5" />{sensor.name}
+            </span>
+            <span className="font-mono text-xs text-surface-400">{run.run_id}</span>
+            {run.scene_id && <span className="text-xs text-surface-500">{run.scene_id}</span>}
+            <span className={`text-xs font-semibold ${sensor.accentText}`}>
+              {run.zones?.length ?? 0} inspection {(run.zones?.length ?? 0) === 1 ? 'candidate' : 'candidates'}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {atlas && (
+              <button
+                type="button"
+                onClick={onOpenAtlas}
+                className="btn-outline text-xs px-3 py-1.5 gap-1.5 hover:border-teal-400 hover:bg-teal-50 transition-all">
+                <FileImage className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Atlas</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={copyShareLink}
+              className="btn-outline text-xs px-3 py-1.5 gap-1.5 group hover:border-primary-400 hover:bg-primary-50 transition-all"
+              title="Copy shareable link">
+              {linkCopied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-primary-600" />
+                  <span className="text-primary-600">Copied!</span>
+                </>
+              ) : (
+                <>
+                  <svg className="h-3.5 w-3.5 group-hover:text-primary-600 transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                  </svg>
+                  <span className="hidden sm:inline">Share</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={copyShareLink}
-          className="btn-outline text-xs px-3 py-1.5 gap-1.5 group hover:border-primary-400 hover:bg-primary-50 transition-all"
-          title="Copy shareable link">
-          {linkCopied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-primary-600" />
-              <span className="text-primary-600">Link Copied!</span>
-            </>
-          ) : (
-            <>
-              <svg className="h-3.5 w-3.5 group-hover:text-primary-600 transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-              </svg>
-              <span>Share Link</span>
-            </>
-          )}
-        </button>
+        
+        {/* Key stats summary bar with definitions */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-3 bg-gradient-to-br from-surface-50 to-white border-t border-surface-100">
+          <div className="text-center group relative">
+            <div className="text-lg font-bold text-gold-600">{highCount}</div>
+            <div className="text-[10px] text-surface-500 uppercase tracking-wide">High Priority</div>
+            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-10 w-48 p-2 bg-surface-900 text-white text-[10px] rounded shadow-lg">
+              Zones exceeding P95 threshold — top spectral anomaly candidates
+            </div>
+          </div>
+          <div className="text-center group relative">
+            <div className="text-lg font-bold text-surface-700">{totalPixels.toLocaleString()}</div>
+            <div className="text-[10px] text-surface-500 uppercase tracking-wide">Total Pixels</div>
+            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-10 w-48 p-2 bg-surface-900 text-white text-[10px] rounded shadow-lg">
+              Cumulative pixel count across all retained zones after filtering
+            </div>
+          </div>
+          <div className="text-center group relative">
+            <div className="text-lg font-bold text-surface-700">{(totalArea / 10000).toFixed(1)} ha</div>
+            <div className="text-[10px] text-surface-500 uppercase tracking-wide">Total Area</div>
+            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-10 w-48 p-2 bg-surface-900 text-white text-[10px] rounded shadow-lg">
+              Approximate area of all zones combined (hectares)
+            </div>
+          </div>
+          <div className="text-center group relative">
+            <div className="text-lg font-bold text-surface-700">{avgRisk}</div>
+            <div className="text-[10px] text-surface-500 uppercase tracking-wide">Avg Spectral Score</div>
+            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-10 w-48 p-2 bg-surface-900 text-white text-[10px] rounded shadow-lg">
+              Mean anomaly index — relative to scene statistics, not calibrated severity
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Science disclaimer */}
+      {/* Professional disclaimer - single persistent notice */}
       <div className="flex items-start gap-2 border-b border-gold-200 bg-gold-50 px-4 py-2.5 text-xs text-surface-700" aria-live="polite">
         <Info className="mt-px h-3.5 w-3.5 shrink-0 text-gold-600" />
         <span>
-          Relative spectral priority candidates — not an agricultural diagnosis. Field verification required.
+          <strong>Spectral priority ranking</strong> — relative anomaly detection within this scene. Not an agricultural diagnosis or disease confidence indicator. Field verification required before intervention.
           {run.sensor === 'planet_tanager' && (
-            <strong className="ml-1 text-teal-700">Proposed TRUST-inspired — new implementation, not original TRUST.</strong>
+            <span className="ml-1 text-teal-700 font-semibold">Proposed TRUST-inspired implementation.</span>
           )}
         </span>
       </div>
@@ -983,13 +1097,13 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
           )}
         </div>
 
-        {/* Right panel */}
-        <aside className="flex w-full flex-col border-t border-surface-200 bg-white lg:w-72 lg:border-l lg:border-t-0 overflow-hidden" style={{ minHeight: 0 }}>
+        {/* Right panel - with Stats tab */}
+        <aside className="flex w-full flex-col border-t border-surface-200 bg-white lg:w-80 xl:w-96 lg:border-l lg:border-t-0 overflow-hidden" style={{ minHeight: 0 }}>
           <div className="flex border-b border-surface-200" role="tablist" aria-label="Results sections">
-            {(['zones', 'files', 'provenance'] as const).map(tab => (
+            {(['zones', 'stats', 'files', 'provenance'] as const).map(tab => (
               <button key={tab} type="button" onClick={() => onTabChange(tab)}
                 role="tab" aria-selected={activeTab === tab}
-                className={`flex-1 px-3 py-2.5 text-xs font-semibold capitalize transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
+                className={`flex-1 px-2 sm:px-3 py-2.5 text-[11px] sm:text-xs font-semibold capitalize transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${
                   activeTab === tab
                     ? `border-b-2 ${sensor.id === 'enmap' ? 'border-primary-500 text-primary-700' : 'border-teal-500 text-teal-700'} bg-surface-50`
                     : 'text-surface-500 hover:text-surface-800 hover:bg-surface-50'
@@ -999,9 +1113,9 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
             ))}
           </div>
 
-          <div className="flex-1 overflow-auto p-4 space-y-2" style={{ minHeight: 0 }}>
+          <div className="flex-1 overflow-y-auto p-4 space-y-2 scroll-smooth" style={{ minHeight: 0, maxHeight: '600px' }}>
 
-            {/* Zones */}
+            {/* Zones - Now with search, filter, and full list */}
             {activeTab === 'zones' && (
               <>
                 {(run.zones?.length ?? 0) === 0 ? (
@@ -1013,56 +1127,117 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
                   </div>
                 ) : (
                   <>
-                    <p className="text-[11px] text-surface-400 pb-1">Ranked by spectral-anomaly score · P95 threshold</p>
-                    {mapZones.slice(0, 50).map((zone, i) => {
-                      const pCls = priorityColor(zone.priority_category)
-                      const isActive = activeZone?.zone_id === zone.zone_id
-                      return (
-                        <button key={zone.zone_id} type="button"
-                          ref={el => { if (el) zoneRowRefs.current.set(zone.zone_id, el); else zoneRowRefs.current.delete(zone.zone_id) }}
-                          onClick={() => {
-                            const toggling = isActive
-                            onActiveZone(toggling ? null : zone)
-                            onExternalZone(toggling ? null : zone.zone_id)
-                          }}
-                          aria-pressed={isActive}
-                          aria-label={`Zone ${zone.zone_id}, ${priorityLabel(zone.priority_category)}, rank ${zone.rank ?? i + 1}`}
-                          className={`w-full rounded-xl border p-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
-                            isActive ? `${pCls} ring-2 ring-primary-300` : `border-surface-200 bg-white hover:border-surface-300 hover:bg-surface-50`
-                          }`}>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-xs font-bold text-surface-800">{zone.zone_id}</span>
-                            <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${pCls}`}>
-                              <span className={`h-1.5 w-1.5 rounded-full ${priorityDot(zone.priority_category)}`} />
-                              {priorityLabel(zone.priority_category)}
-                            </span>
-                          </div>
-                          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-surface-400">
-                            <span>Rank #{zone.rank ?? i + 1}</span>
-                            <span>{Number(zone.pixel_count).toLocaleString()} px</span>
-                            {(zone.approx_area_m2 ?? 0) > 0 && <span>{((zone.approx_area_m2 ?? 0) / 10000).toFixed(1)} ha</span>}
-                          </div>
-                          <div className="mt-2 flex items-center gap-2">
-                            <div className="progress-track h-1.5 flex-1" aria-hidden="true">
-                              <div className="progress-fill bg-gold-400" style={{ width: `${Math.min(100, zone.mean_risk * 25)}%` }} />
-                            </div>
-                            <span className="text-[10px] text-surface-400">{zone.mean_risk.toFixed(2)}</span>
-                          </div>
-                        </button>
-                      )
-                    })}
+                    {/* Search and Filter Controls */}
+                    <div className="space-y-2 pb-2 border-b border-surface-200">
+                      {/* Search input */}
+                      <div className="relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-surface-400" />
+                        <input
+                          type="text"
+                          value={zoneSearch}
+                          onChange={(e) => setZoneSearch(e.target.value)}
+                          placeholder="Search by zone ID..."
+                          className="w-full pl-9 pr-3 py-2 text-xs border border-surface-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                        />
+                        {zoneSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setZoneSearch('')}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 hover:bg-surface-100 rounded"
+                            aria-label="Clear search">
+                            <X className="h-3 w-3 text-surface-400" />
+                          </button>
+                        )}
+                      </div>
+                      
+                      {/* Filter buttons */}
+                      <div className="flex gap-1.5">
+                        <span className="text-[10px] text-surface-400 self-center mr-1">
+                          <Filter className="h-3 w-3 inline mr-1" />
+                          Filter:
+                        </span>
+                        {(['all', 'high', 'medium', 'low'] as const).map(f => (
+                          <button
+                            key={f}
+                            type="button"
+                            onClick={() => setZoneFilter(f)}
+                            className={`px-2 py-1 text-[10px] font-semibold rounded capitalize transition-colors ${
+                              zoneFilter === f
+                                ? 'bg-primary-100 text-primary-700 border border-primary-200'
+                                : 'bg-surface-50 text-surface-500 border border-surface-200 hover:bg-surface-100'
+                            }`}>
+                            {f}
+                          </button>
+                        ))}
+                      </div>
+                      
+                      {/* Results count */}
+                      <p className="text-[11px] text-surface-400">
+                        Showing {filteredZones.length} of {mapZones.length} zones · Ranked by spectral anomaly score (P95 threshold)
+                      </p>
+                    </div>
+                    
+                    {/* Zone list - all zones, no 50 limit */}
+                    <div className="space-y-2 mt-2">
+                      {filteredZones.length === 0 ? (
+                        <div className="text-center py-8">
+                          <p className="text-sm text-surface-500">No zones match your filters</p>
+                          <button
+                            type="button"
+                            onClick={() => { setZoneSearch(''); setZoneFilter('all') }}
+                            className="mt-2 text-xs text-primary-600 hover:text-primary-700 underline">
+                            Clear all filters
+                          </button>
+                        </div>
+                      ) : (
+                        filteredZones.map((zone, i) => {
+                          const pCls = priorityColor(zone.priority_category)
+                          const isActive = activeZone?.zone_id === zone.zone_id
+                          return (
+                            <button key={zone.zone_id} type="button"
+                              ref={el => { if (el) zoneRowRefs.current.set(zone.zone_id, el); else zoneRowRefs.current.delete(zone.zone_id) }}
+                              onClick={() => {
+                                const toggling = isActive
+                                onActiveZone(toggling ? null : zone)
+                                onExternalZone(toggling ? null : zone.zone_id)
+                              }}
+                              aria-pressed={isActive}
+                              aria-label={`Zone ${zone.zone_id}, ${priorityLabel(zone.priority_category)}, rank ${zone.rank ?? i + 1}`}
+                              className={`w-full rounded-xl border p-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                                isActive ? `${pCls} ring-2 ring-primary-300 shadow-md` : `border-surface-200 bg-white hover:border-surface-300 hover:bg-surface-50 hover:shadow-sm`
+                              }`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono text-xs font-bold text-surface-800">{zone.zone_id}</span>
+                                <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${pCls}`}>
+                                  <span className={`h-1.5 w-1.5 rounded-full ${priorityDot(zone.priority_category)}`} />
+                                  {priorityLabel(zone.priority_category)}
+                                </span>
+                              </div>
+                              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-surface-400">
+                                <span>Rank #{zone.rank ?? i + 1}</span>
+                                <span>{Number(zone.pixel_count).toLocaleString()} px</span>
+                                {(zone.approx_area_m2 ?? 0) > 0 && <span>{((zone.approx_area_m2 ?? 0) / 10000).toFixed(1)} ha</span>}
+                              </div>
+                              <div className="mt-2 flex items-center gap-2">
+                                <div className="progress-track h-1.5 flex-1" aria-hidden="true">
+                                  <div className="progress-fill bg-gold-400" style={{ width: `${Math.min(100, zone.mean_risk * 25)}%` }} />
+                                </div>
+                                <span className="text-[10px] text-surface-400">{zone.mean_risk.toFixed(2)}</span>
+                              </div>
+                            </button>
+                          )
+                        })
+                      )}
+                    </div>
                     {activeZone && (
                       <div className="pt-1">
                         <ZoneDetailCard zone={activeZone} onClose={() => onActiveZone(null)} />
                       </div>
                     )}
-                    {(run.zones?.length ?? 0) > 50 && (
-                      <p className="text-center text-xs text-surface-400">+{(run.zones?.length ?? 0) - 50} more in the CSV download</p>
-                    )}
                     {zonesCsv && (
                       <a href={artifactHref(zonesCsv)} download={zonesCsv.name}
-                        className="btn btn-outline w-full text-xs py-2 gap-1.5 justify-center">
-                        <Download className="h-3.5 w-3.5" /> Download CSV
+                        className="btn btn-outline w-full text-xs py-2 gap-1.5 justify-center mt-3">
+                        <Download className="h-3.5 w-3.5" /> Download Complete CSV ({mapZones.length} zones)
                       </a>
                     )}
                     {zonesGeoJson && (
@@ -1075,14 +1250,111 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
                 )}
               </>
             )}
+            
+            {/* Stats Tab - New comprehensive statistics */}
+            {activeTab === 'stats' && (
+              <div className="space-y-3">
+                <div className="card p-4 space-y-3">
+                  <h3 className="text-sm font-bold text-surface-900 flex items-center gap-2">
+                    <BarChart3 className="h-4 w-4 text-primary-500" />
+                    Analysis Summary
+                  </h3>
+                  
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-center py-2 border-b border-surface-100">
+                      <span className="text-xs text-surface-500">Total Zones</span>
+                      <span className="text-sm font-bold text-surface-900">{mapZones.length}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-surface-100">
+                      <span className="text-xs text-surface-500">High Priority</span>
+                      <span className="text-sm font-bold text-gold-600">{highCount}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-surface-100">
+                      <span className="text-xs text-surface-500">Medium Priority</span>
+                      <span className="text-sm font-bold text-teal-600">{medCount}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-surface-100">
+                      <span className="text-xs text-surface-500">Total Coverage</span>
+                      <span className="text-sm font-bold text-surface-900">{totalPixels.toLocaleString()} px</span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-surface-100">
+                      <span className="text-xs text-surface-500">Total Area</span>
+                      <span className="text-sm font-bold text-surface-900">{(totalArea / 10000).toFixed(2)} ha</span>
+                    </div>
+                    <div className="flex justify-between items-center py-2">
+                      <span className="text-xs text-surface-500">Avg Risk Score</span>
+                      <span className="text-sm font-bold text-surface-900">{avgRisk} σ</span>
+                    </div>
+                  </div>
+                </div>
+                
+                {sceneStats && (
+                  <div className="card p-4 space-y-3">
+                    <h3 className="text-sm font-bold text-surface-900 flex items-center gap-2">
+                      <Satellite className="h-4 w-4 text-teal-500" />
+                      Scene Information
+                    </h3>
+                    
+                    <div className="space-y-2">
+                      {sceneStats.dimensions && (
+                        <div className="flex justify-between items-center py-2 border-b border-surface-100">
+                          <span className="text-xs text-surface-500">Dimensions</span>
+                          <span className="text-xs font-mono text-surface-700">
+                            {sceneStats.dimensions[0]} × {sceneStats.dimensions[1]}
+                          </span>
+                        </div>
+                      )}
+                      {sceneStats.bands && (
+                        <div className="flex justify-between items-center py-2 border-b border-surface-100">
+                          <span className="text-xs text-surface-500">Spectral Bands</span>
+                          <span className="text-sm font-bold text-surface-900">{sceneStats.bands}</span>
+                        </div>
+                      )}
+                      {sceneStats.resolution_m && (
+                        <div className="flex justify-between items-center py-2 border-b border-surface-100">
+                          <span className="text-xs text-surface-500">Resolution</span>
+                          <span className="text-sm font-bold text-surface-900">{sceneStats.resolution_m} m</span>
+                        </div>
+                      )}
+                      {sceneStats.crs && (
+                        <div className="flex justify-between items-center py-2 border-b border-surface-100">
+                          <span className="text-xs text-surface-500">CRS</span>
+                          <span className="text-xs font-mono text-surface-700">{sceneStats.crs}</span>
+                        </div>
+                      )}
+                      {sceneStats.processing_seconds !== undefined && (
+                        <div className="flex justify-between items-center py-2">
+                          <span className="text-xs text-surface-500">Processing Time</span>
+                          <span className="text-sm font-bold text-surface-900">{sceneStats.processing_seconds.toFixed(1)} s</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+                
+                {sceneStats?.location && (
+                  <div className="card p-4 space-y-2">
+                    <h3 className="text-sm font-bold text-surface-900 flex items-center gap-2">
+                      <MapPin className="h-4 w-4 text-primary-500" />
+                      Location
+                    </h3>
+                    <div className="text-xs text-surface-600 space-y-1">
+                      {sceneStats.location.city && <p><strong>City:</strong> {sceneStats.location.city}</p>}
+                      {sceneStats.location.state && <p><strong>State:</strong> {sceneStats.location.state}</p>}
+                      {sceneStats.location.country && <p><strong>Country:</strong> {sceneStats.location.country}</p>}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
-            {/* Files */}
+            {/* Files - Only show available files with status */}
             {activeTab === 'files' && (
               <div className="space-y-1.5">
                 <p className="text-[11px] text-surface-400 pb-1">
-                  Downloadable artifacts from this analysis run. Source files are never retained for privacy.
+                  Downloadable artifacts from this analysis. Original scene file not retained for privacy.
                 </p>
-                {(run.artifacts ?? []).length === 0 ? (
+                {availableFiles.length === 0 ? (
                   <div className="card p-6 text-center space-y-3">
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-surface-100 mx-auto">
                       <svg className="h-6 w-6 text-surface-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1099,15 +1371,10 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
                         {run.status === 'completed' && ' The run completed but did not generate file artifacts.'}
                       </p>
                     </div>
-                    {zonesGeoJson && (
-                      <p className="text-xs text-primary-600">
-                        Tip: Zone data is available in the <strong>Zones</strong> tab
-                      </p>
-                    )}
                   </div>
                 ) : (
                   <>
-                    {(run.artifacts ?? []).map(a => <ArtifactRow key={a.relative_path} artifact={a} />)}
+                    {availableFiles.map(a => <ArtifactRow key={a.relative_path} artifact={a} />)}
                     <div className="mt-3 pt-3 border-t border-surface-100">
                       <p className="text-[10px] text-surface-400 leading-relaxed">
                         <strong>Note:</strong> Downloaded files are analysis outputs only. Original uploaded scenes are not stored and cannot be re-downloaded for privacy and storage reasons.
@@ -1118,9 +1385,74 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
               </div>
             )}
 
-            {/* Provenance */}
+            {/* Provenance - Methodology summary first, then raw JSON */}
             {activeTab === 'provenance' && (
               <div className="space-y-3">
+                {/* Methodology & Quality Summary Card */}
+                {sceneStats && (
+                  <div className="card p-4 space-y-3 bg-primary-50 border-primary-200">
+                    <h3 className="text-sm font-bold text-surface-900 flex items-center gap-2">
+                      <Info className="h-4 w-4 text-primary-500" />
+                      Methodology & Quality
+                    </h3>
+                    
+                    <div className="space-y-2 text-xs">
+                      {run.created_at && (
+                        <div>
+                          <span className="font-semibold text-surface-700">Analysis Time:</span>
+                          <span className="ml-2 text-surface-600">
+                            {new Date(run.created_at).toLocaleString()} 
+                            <span className="text-surface-400 ml-1">
+                              ({new Date(run.created_at).toISOString()})
+                            </span>
+                          </span>
+                        </div>
+                      )}
+                      
+                      {sceneStats.crs && (
+                        <div>
+                          <span className="font-semibold text-surface-700">Coordinate System:</span>
+                          <span className="ml-2 font-mono text-surface-600">{sceneStats.crs}</span>
+                        </div>
+                      )}
+                      
+                      {sceneStats.resolution_m && (
+                        <div>
+                          <span className="font-semibold text-surface-700">Spatial Resolution:</span>
+                          <span className="ml-2 text-surface-600">{sceneStats.resolution_m} meters/pixel</span>
+                        </div>
+                      )}
+                      
+                      {sceneStats.valid_pixels && sceneStats.total_pixels && (
+                        <div>
+                          <span className="font-semibold text-surface-700">Data Quality:</span>
+                          <span className="ml-2 text-surface-600">
+                            {sceneStats.valid_pixels.toLocaleString()} / {sceneStats.total_pixels.toLocaleString()} pixels valid
+                            ({((sceneStats.valid_pixels / sceneStats.total_pixels) * 100).toFixed(1)}%)
+                          </span>
+                        </div>
+                      )}
+                      
+                      {sceneStats.thresholds && (
+                        <div>
+                          <span className="font-semibold text-surface-700">Threshold Method:</span>
+                          <span className="ml-2 text-surface-600">
+                            Percentile-based: P95 = {sceneStats.thresholds.high_priority_q95?.toFixed(3) || 'N/A'}
+                          </span>
+                        </div>
+                      )}
+                      
+                      <div>
+                        <span className="font-semibold text-surface-700">Analysis Method:</span>
+                        <span className="ml-2 text-surface-600">
+                          Spectral anomaly detection with scene-relative normalization
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                
+                {/* Basic metadata */}
                 {([
                   { label: 'Run ID',   value: run.run_id,            mono: true  },
                   { label: 'Sensor',   value: run.sensor === 'enmap' ? 'EnMAP' : 'Planet Tanager', mono: false },
@@ -1140,7 +1472,7 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
                 })}
                 {run.sensor === 'planet_tanager' && (
                   <div className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-xs text-teal-800">
-                    <strong>Method note: </strong>Proposed TRUST-inspired — new independent implementation. Not the original TRUST program.
+                    <strong>Method note: </strong>Proposed TRUST-inspired implementation — independent development, not the original TRUST program.
                   </div>
                 )}
                 {(run.warnings?.length ?? 0) > 0 && (
@@ -1157,7 +1489,9 @@ function ResultsPanel({ sensor, state, externalZoneId, activeZone, activeTab, on
                 )}
                 {run.provenance && (
                   <details className="card p-3 text-xs">
-                    <summary className="cursor-pointer font-semibold text-surface-500 hover:text-surface-800">Raw provenance JSON</summary>
+                    <summary className="cursor-pointer font-semibold text-surface-500 hover:text-surface-800">
+                      Technical Review — Raw Provenance JSON
+                    </summary>
                     <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all text-[10px] text-surface-500">
                       {JSON.stringify(run.provenance, null, 2)}
                     </pre>
@@ -1185,23 +1519,19 @@ export default function DualSensorUploadPanel({
   const [tanagerState, setTanagerState] = useState<SensorRunState>(freshRunState())
   const [loadingInitial, setLoadingInitial] = useState(!!initialRunId)
 
-  /* Demo Mode state */
-  const [demoScenes, setDemoScenes] = useState<DemoScene[]>([])
-  const [loadingDemo, setLoadingDemo] = useState(false)
-  const [showDemo, setShowDemo] = useState(true)
-
   /* UI state */
   const [atlasOpen,    setAtlasOpen]    = useState<SensorId | null>(null)
   const [viewMode,     setViewMode]     = useState<'single' | 'compare'>('single')
   const [activeSensor, setActiveSensor] = useState<SensorId>('enmap')
+  const [sceneSummaryCollapsed, setSceneSummaryCollapsed] = useState(false)
 
   /* Bidirectional zone selection (PDF §5.0.2) */
   const [enmapZoneId,   setEnmapZoneId]   = useState<string | null>(null)
   const [enmapZone,     setEnmapZone]     = useState<MapZone | null>(null)
-  const [enmapTab,      setEnmapTab]      = useState<'zones'|'files'|'provenance'>('zones')
+  const [enmapTab,      setEnmapTab]      = useState<'zones'|'files'|'provenance'|'stats'>('zones')
   const [tanagerZoneId, setTanagerZoneId] = useState<string | null>(null)
   const [tanagerZone,   setTanagerZone]   = useState<MapZone | null>(null)
-  const [tanagerTab,    setTanagerTab]    = useState<'zones'|'files'|'provenance'>('zones')
+  const [tanagerTab,    setTanagerTab]    = useState<'zones'|'files'|'provenance'|'stats'>('zones')
 
   const enmapAtlasBtnRef   = useRef<HTMLButtonElement>(null)
   const tanagerAtlasBtnRef = useRef<HTMLButtonElement>(null)
@@ -1220,36 +1550,6 @@ export default function DualSensorUploadPanel({
   const tanagerDone = tanagerState.stage === 'done'
   const bothDone    = enmapDone && tanagerDone
   const anyDone     = enmapDone || tanagerDone
-
-  /* ── Load demo scenes on mount ───────────────────────────────────────────── */
-  useEffect(() => {
-    async function fetchDemoScenes() {
-      setLoadingDemo(true)
-      try {
-        const res = await fetch(`${API_BASE}/api/scenes`)
-        if (res.ok) {
-          const data = await res.json()
-          const scenes: DemoScene[] = data.scenes || []
-          setDemoScenes(scenes.map((s: any) => ({
-            scene_id: s.scene_id,
-            label: s.label || s.scene_id,
-            location: s.location || 'Unknown',
-            zones: s.priority_zone_count || 0,
-            seconds: Math.round(s.processing_seconds || 0),
-            desc: s.desc || '',
-            tags: s.tags || [],
-            sensor: s.sensor || 'enmap',
-            available: s.available !== false,
-          })))
-        }
-      } catch (err) {
-        console.error('Failed to load demo scenes:', err)
-      } finally {
-        setLoadingDemo(false)
-      }
-    }
-    fetchDemoScenes()
-  }, [])
 
   /* ── Load initial run from URL ─────────────────────────────────────────────── */
   useEffect(() => {
@@ -1321,65 +1621,6 @@ export default function DualSensorUploadPanel({
     if (candidate.size === 0) { patch({ file: null, error: 'File is empty.' }); return }
     if (candidate.size > MAX_FILE_BYTES) { patch({ file: null, error: `File exceeds ${formatBytes(MAX_FILE_BYTES)}.` }); return }
     patch({ file: candidate })
-  }
-
-  /* ── Demo Analysis Handler ─────────────────────────────────────────────────── */
-  async function runDemoAnalysis(scene: DemoScene) {
-    const sensorId = scene.sensor
-    const patch = sensorId === 'enmap' ? patchEnmap : patchTanager
-    
-    // Enable sensor and show processing
-    patch({ enabled: true, stage: 'processing', error: null, run: null, geojson: null, file: null })
-    setShowDemo(false) // Hide demo section after selection
-    
-    try {
-      // Call demo API
-      const res = await fetch(`${API_BASE}/api/analyse`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          scene: scene.scene_id, 
-          sensor: sensorId 
-        })
-      })
-      
-      if (!res.ok) {
-        const error = await res.json().catch(() => ({}))
-        throw new Error(error.error || `Demo analysis failed (HTTP ${res.status})`)
-      }
-      
-      const result = await res.json()
-      
-      // Fetch full run details
-      const run = await getExperiment(result.run_id, undefined, sensorId)
-      
-      patch({ run, stage: 'done' })
-      
-      // Load GeoJSON if zones exist
-      if (run.zones && run.zones.length > 0 && run.scenes?.[0]) {
-        patch({ loadingGeo: true })
-        try {
-          // Find zones.geojson artifact
-          const geoArtifact = findArtifact(run, 'zones.geojson')
-          if (geoArtifact) {
-            const geo = await getGeoJson(result.run_id, geoArtifact)
-            patch({ geojson: geo, loadingGeo: false })
-          } else {
-            patch({ loadingGeo: false })
-          }
-        } catch (geoErr) {
-          console.warn('Failed to load GeoJSON:', geoErr)
-          patch({ loadingGeo: false })
-        }
-      }
-      
-    } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : 'Demo analysis failed'
-      patch({ 
-        stage: 'error', 
-        error: errorMsg
-      })
-    }
   }
 
   /* Upload + run
@@ -1708,60 +1949,44 @@ export default function DualSensorUploadPanel({
               </div>
             </div>
 
-            {/* Sensors */}
+            {/* Sensors - Replace with Scene Summary when results complete */}
             <div className="p-4">
-              {/* Demo Mode Section */}
-              {showDemo && demoScenes.length > 0 && !anyDone && (
-                <div className="mb-6 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="h-4 w-4 text-primary-600" />
-                      <p className="section-label">Quick Demo - Instant Results</p>
-                    </div>
-                    <span className="badge bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">
-                      0.8s
-                    </span>
+              {/* Scene Summary Cards - shown when analysis complete */}
+              {anyDone && (
+                <div className="space-y-3 mb-6">
+                  <div className="flex items-center gap-2 mb-3">
+                    <Info className="h-4 w-4 text-primary-600" />
+                    <p className="section-label">Analysis Results Summary</p>
                   </div>
-                  <p className="text-xs text-surface-500 leading-relaxed">
-                    Try pre-computed demo scenes for instant results. Perfect for presentations and quick testing.
-                  </p>
                   
-                  {loadingDemo ? (
-                    <div className="flex items-center justify-center py-8">
-                      <Loader2 className="h-5 w-5 animate-spin text-primary-500" />
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {demoScenes
-                        .filter(s => s.available)
-                        .slice(0, 4)
-                        .map(scene => {
-                          const sensorDef = SENSORS.find(s => s.id === scene.sensor)!
-                          return (
-                            <DemoSceneCard
-                              key={scene.scene_id}
-                              scene={scene}
-                              sensor={sensorDef}
-                              onSelect={() => runDemoAnalysis(scene)}
-                              loading={false}
-                            />
-                          )
-                        })}
-                    </div>
+                  {enmapDone && (
+                    <SceneSummaryCard
+                      sensor={enmapSensor}
+                      state={enmapState}
+                      collapsed={sceneSummaryCollapsed}
+                      onToggle={() => setSceneSummaryCollapsed(!sceneSummaryCollapsed)}
+                    />
+                  )}
+                  
+                  {tanagerDone && (
+                    <SceneSummaryCard
+                      sensor={tanagerSensor}
+                      state={tanagerState}
+                      collapsed={sceneSummaryCollapsed}
+                      onToggle={() => setSceneSummaryCollapsed(!sceneSummaryCollapsed)}
+                    />
                   )}
                   
                   <div className="pt-2 border-t border-surface-200">
-                    <p className="text-[10px] text-surface-400 italic leading-relaxed">
-                      Demo scenes use pre-computed results for instant playback. For fresh analysis, upload your own file below.
+                    <p className="text-[10px] text-surface-400 leading-relaxed mb-2">
+                      <strong>New Analysis:</strong> To analyze another scene, expand the sensor panels below or use the button in results view.
                     </p>
                   </div>
                 </div>
               )}
-
+              
               <div className="mb-3 flex items-center justify-between">
-                <p className="section-label">
-                  {showDemo && demoScenes.length > 0 ? 'Or Upload Your Own' : 'Select Sensors'}
-                </p>
+                <p className="section-label">Select Sensors</p>
                 <span className="text-[10px] text-surface-400">One or both</span>
               </div>
               <div className="space-y-3">
@@ -1968,6 +2193,7 @@ export default function DualSensorUploadPanel({
                     activeTab={enmapTab} onTabChange={setEnmapTab}
                     onExternalZone={setEnmapZoneId} onActiveZone={setEnmapZone}
                     zoneRowRefs={enmapRowRefs}
+                    onOpenAtlas={() => setAtlasOpen('enmap')}
                   />
                 ) : activeSensor === 'planet_tanager' && tanagerDone && tanagerState.run ? (
                   <ResultsPanel
@@ -1976,6 +2202,7 @@ export default function DualSensorUploadPanel({
                     activeTab={tanagerTab} onTabChange={setTanagerTab}
                     onExternalZone={setTanagerZoneId} onActiveZone={setTanagerZone}
                     zoneRowRefs={tanagerRowRefs}
+                    onOpenAtlas={() => setAtlasOpen('planet_tanager')}
                   />
                 ) : (
                   <div className="flex flex-1 items-center justify-center p-8">
@@ -2043,6 +2270,7 @@ export default function DualSensorUploadPanel({
                     activeTab={enmapTab} onTabChange={setEnmapTab}
                     onExternalZone={setEnmapZoneId} onActiveZone={setEnmapZone}
                     zoneRowRefs={enmapRowRefs}
+                    onOpenAtlas={() => setAtlasOpen('enmap')}
                   />
                 )}
                 {tanagerDone && tanagerState.run && (
@@ -2052,6 +2280,7 @@ export default function DualSensorUploadPanel({
                     activeTab={tanagerTab} onTabChange={setTanagerTab}
                     onExternalZone={setTanagerZoneId} onActiveZone={setTanagerZone}
                     zoneRowRefs={tanagerRowRefs}
+                    onOpenAtlas={() => setAtlasOpen('planet_tanager')}
                   />
                 )}
               </div>
