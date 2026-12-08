@@ -75,6 +75,7 @@ STREAM_CHUNK         = 1 * 1024 * 1024           # 1 MB
 ALLOWED_FILES = {
     "zones.csv", "spectral_evidence.csv", "inspection_budget.csv",
     "zones.geojson", "scene_statistics.json", "metrics.json", "manifest.json",
+    "spectral_atlas.json", "spectral_atlas.png",
     # raster TIFs intentionally omitted in production to save disk
 }
 
