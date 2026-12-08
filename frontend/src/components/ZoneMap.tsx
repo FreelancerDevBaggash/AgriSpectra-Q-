@@ -125,16 +125,23 @@ export interface MapZone {
 }
 
 interface ZoneMapProps {
-  geojson:  GeoJSON.FeatureCollection | null
-  zones:    MapZone[]
-  runId:    string
-  scene:    string
-  height?:  number
+  geojson:            GeoJSON.FeatureCollection | null
+  zones:              MapZone[]
+  runId:              string
+  scene:              string
+  height?:            number
+  /** PDF §5.0.2 — set from outside to fly + highlight a zone by id */
+  externalSelectedId?: string | null
+  /** PDF §5.0.2 — called when user clicks a polygon on the map */
+  onZoneSelect?:      (zone: MapZone | null) => void
 }
 
 // ── Main component ─────────────────────────────────────────────────────────────
 
-export default function ZoneMap({ geojson, zones, runId, scene, height = 520 }: ZoneMapProps) {
+export default function ZoneMap({
+  geojson, zones, runId, scene, height = 520,
+  externalSelectedId, onZoneSelect,
+}: ZoneMapProps) {
   const mapRef   = useRef<MapRef>(null)
   const isMobile = useIsMobile()
 
@@ -147,6 +154,34 @@ export default function ZoneMap({ geojson, zones, runId, scene, height = 520 }: 
 
   // sync legend default when screen resizes
   useEffect(() => { if (!sheet) setLegendOpen(!isMobile) }, [isMobile, sheet])
+
+  // ── PDF §5.0.2 — External selection: fly + highlight when parent picks a row ──
+  useEffect(() => {
+    if (!externalSelectedId || !loaded || !geojson) return
+    const zone = zones.find(z => z.zone_id === externalSelectedId) ?? null
+    if (!zone) return
+    setSelId(externalSelectedId)
+    setSheet(zone)
+    if (isMobile) setLegendOpen(false)
+    // Try to fly to the polygon from GeoJSON features first
+    const feat = geojson.features.find(f => f.properties?.zone_id === externalSelectedId)
+    if (feat?.geometry?.type === 'Polygon' && mapRef.current) {
+      const cs = (feat.geometry as GeoJSON.Polygon).coordinates[0]
+      const lns = cs.map(c => c[0]), lts = cs.map(c => c[1])
+      mapRef.current.fitBounds(
+        [[Math.min(...lns), Math.min(...lts)], [Math.max(...lns), Math.max(...lts)]],
+        { padding: isMobile ? 48 : 96, duration: 700, maxZoom: 17 }
+      )
+      // Centre popup on centroid
+      const lng = (Math.min(...lns) + Math.max(...lns)) / 2
+      const lat = (Math.min(...lts) + Math.max(...lts)) / 2
+      setPopup({ lng, lat, zone })
+    } else if (zone.centroid_lon != null && zone.centroid_lat != null && mapRef.current) {
+      // Fallback: fly to centroid from zone metadata
+      mapRef.current.flyTo({ center: [zone.centroid_lon, zone.centroid_lat], zoom: 13, duration: 700 })
+      setPopup({ lng: zone.centroid_lon, lat: zone.centroid_lat, zone })
+    }
+  }, [externalSelectedId, loaded, geojson, zones, isMobile])
 
   // ── Viewport ──────────────────────────────────────────────────────────────
   const initView = useCallback(() => {
@@ -166,10 +201,10 @@ export default function ZoneMap({ geojson, zones, runId, scene, height = 520 }: 
   // fit whenever geojson arrives OR map finishes loading — whichever comes last
   // use a short delay so the map canvas is ready after tab-switch renders
   useEffect(() => {
-    if (!loaded || !geojson) return
+    if (!loaded || !geojson || externalSelectedId) return
     const t = setTimeout(fitAll, 120)
     return () => clearTimeout(t)
-  }, [loaded, geojson, fitAll])
+  }, [loaded, geojson, fitAll, externalSelectedId])
 
   // ── Events ────────────────────────────────────────────────────────────────
   const onMove = useCallback((e: MapLayerMouseEvent) => {
@@ -190,13 +225,16 @@ export default function ZoneMap({ geojson, zones, runId, scene, height = 520 }: 
 
   const onClickMap = useCallback((e: MapLayerMouseEvent) => {
     const f = e.features?.[0]
-    if (!f) { onClose(); return }
+    if (!f) { onClose(); onZoneSelect?.(null); return }
 
     const id: string = f.properties?.zone_id ?? ''
     setSelId(id)
     const z = zones.find(z => z.zone_id === id) ?? null
     setSheet(z)
     if (isMobile) setLegendOpen(false)   // hide legend on mobile when sheet opens
+
+    // PDF §5.0.2 — notify parent so the sidebar row gets highlighted
+    onZoneSelect?.(z)
 
     if (z && e.lngLat) {
       setPopup({ lng: e.lngLat.lng, lat: e.lngLat.lat, zone: z })
@@ -209,7 +247,7 @@ export default function ZoneMap({ geojson, zones, runId, scene, height = 520 }: 
         )
       }
     }
-  }, [zones, isMobile, onClose])
+  }, [zones, isMobile, onClose, onZoneSelect])
 
   // ── Layer expressions — dark base map ─────────────────────────────────────
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

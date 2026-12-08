@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { apiClient, prodApiClient, UploadProgressEvent, UploadHandle } from '@/lib/api'
 import { saveRun, getRunHistory, RunHistoryEntry } from '@/lib/runHistory'
 import { API_BASE, PROD_API_BASE } from '@/lib/config'
+import { Sparkles, LayoutGrid, Zap, ExternalLink, Play, Eye, Loader2 } from 'lucide-react'
 
 // ── Static fallback scene data — used when /api/scenes is unavailable
 // Canonical data from results/live_matrix/ server runs
@@ -96,6 +97,50 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024
 
 // API_BASE imported from @/lib/config — single source of truth
 
+// ── Demo Scene types ──────────────────────────────────────────────────────────
+interface DemoScene {
+  scene_id: string
+  label: string
+  location: string
+  zones: number
+  seconds: number
+  desc: string
+  tags: string[]
+  sensor: 'enmap' | 'planet_tanager'
+  available: boolean
+  run_id?: string
+}
+
+type SensorId = 'enmap' | 'planet_tanager'
+
+interface SensorDef {
+  id: SensorId
+  name: string
+  accentBg: string
+  accentText: string
+  accentBorder: string
+  icon: React.ReactNode
+}
+
+const SENSORS: SensorDef[] = [
+  {
+    id: 'enmap',
+    name: 'EnMAP',
+    accentBg: 'bg-primary-50',
+    accentText: 'text-primary-600',
+    accentBorder: 'border-primary-200',
+    icon: <Sparkles className="h-4 w-4" />,
+  },
+  {
+    id: 'planet_tanager',
+    name: 'Planet Tanager',
+    accentBg: 'bg-purple-50',
+    accentText: 'text-purple-600',
+    accentBorder: 'border-purple-200',
+    icon: <Sparkles className="h-4 w-4" />,
+  },
+]
+
 // ── Backend status types ──────────────────────────────────────────────────────
 type BackendState =
   | 'checking'          // initial fetch in flight
@@ -116,6 +161,11 @@ export default function IntelligencePage() {
   // Run history — loaded from localStorage for "Recent Runs" section
   const [recentRuns, setRecentRuns] = useState<RunHistoryEntry[]>([])
   useEffect(() => { setRecentRuns(getRunHistory()) }, [])
+
+  // ── Demo Scenes state ──────────────────────────────────────────────────────
+  const [demoScenes, setDemoScenes] = useState<DemoScene[]>([])
+  const [loadingDemo, setLoadingDemo] = useState(false)
+  const [analyzingDemo, setAnalyzingDemo] = useState<string | null>(null)
 
   // ── Backend + scene availability status ──────────────────────────────────────
   // Checks /api/status (scenes on disk) then falls back to /api/scenes.
@@ -222,6 +272,37 @@ export default function IntelligencePage() {
   const uploadRedirectRef  = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const scene = scenes.find(s => s.id === selected) ?? scenes[0]
+
+  // ── Load demo scenes on mount ────────────────────────────────────────────────
+  useEffect(() => {
+    async function fetchDemoScenes() {
+      setLoadingDemo(true)
+      try {
+        const res = await fetch(`${API_BASE}/api/demo/scenes`)
+        if (res.ok) {
+          const data = await res.json()
+          const demoList: DemoScene[] = (data.scenes || []).map((s: any) => ({
+            scene_id: s.scene_id,
+            label: s.label || s.scene_id,
+            location: s.location || 'Unknown',
+            zones: s.zones || 0,
+            seconds: s.seconds || 0,
+            desc: s.desc || '',
+            tags: s.tags || [],
+            sensor: s.sensor || 'enmap',
+            available: s.available !== false,
+            run_id: s.run_id,
+          }))
+          setDemoScenes(demoList)
+        }
+      } catch (err) {
+        console.error('Failed to load demo scenes:', err)
+      } finally {
+        setLoadingDemo(false)
+      }
+    }
+    fetchDemoScenes()
+  }, [])
 
   // Track running intervals + redirect timeout so they can be cleared on unmount
   // Prevents memory leak + state/navigation update on unmounted component
@@ -465,6 +546,155 @@ export default function IntelligencePage() {
     }
   }
 
+  // ── Demo Analysis Handler ────────────────────────────────────────────────────
+  async function runDemoAnalysis(scene: DemoScene) {
+    setAnalyzingDemo(scene.scene_id)
+    try {
+      const res = await fetch(`${API_BASE}/api/demo/analyse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scene_id: scene.scene_id, sensor: scene.sensor }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        alert(`Demo analysis failed: ${data.error || 'Unknown error'}`)
+        setAnalyzingDemo(null)
+        return
+      }
+      // Save to recent runs
+      saveRun({
+        run_id: data.run_id,
+        scene: scene.scene_id,
+        label: scene.label,
+        timestamp: new Date().toISOString(),
+        source: 'demo',
+      })
+      setRecentRuns(getRunHistory())
+      // Redirect to dashboard
+      router.push(`/dashboard?run_id=${data.run_id}&scene=${scene.scene_id}`)
+    } catch (err) {
+      console.error('Demo analysis error:', err)
+      alert('Failed to run demo analysis. Please try again.')
+      setAnalyzingDemo(null)
+    }
+  }
+
+  // ── View Demo Results Handler ────────────────────────────────────────────────
+  function viewDemoResults(scene: DemoScene) {
+    if (!scene.run_id) {
+      alert('Demo results not available for this scene.')
+      return
+    }
+    // Navigate to sensor-upload with pre-loaded results
+    router.push(`/sensor-upload?demo_run_id=${scene.run_id}&sensor=${scene.sensor}&scene_id=${scene.scene_id}`)
+  }
+
+  // ── Demo Scene Card Component ─────────────────────────────────────────────────
+  function DemoSceneCard({ scene, sensor }: { scene: DemoScene; sensor: SensorDef }) {
+    const isAnalyzing = analyzingDemo === scene.scene_id
+    const hasResults = !!scene.run_id
+
+    return (
+      <div
+        className={`group relative flex flex-col gap-3 rounded-xl border-2 p-4 transition-all ${
+          scene.available
+            ? `${sensor.accentBorder} ${sensor.accentBg} hover:shadow-lg`
+            : 'border-surface-200 bg-surface-50 opacity-50'
+        } ${isAnalyzing ? 'opacity-70' : ''}`}
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${sensor.accentBg} ${sensor.accentText} border ${sensor.accentBorder}`}>
+              {sensor.icon}
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-surface-900 truncate leading-tight">{scene.label}</p>
+              <p className="text-[10px] text-surface-500 truncate mt-0.5">{scene.location}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Stats */}
+        <div className="flex items-center gap-4 text-xs text-surface-600">
+          <span className="flex items-center gap-1.5">
+            <LayoutGrid className="h-3.5 w-3.5" />
+            <span className="font-medium">{scene.zones}</span> zones
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Zap className="h-3.5 w-3.5" />
+            <span className="font-medium">~{scene.seconds}s</span>
+          </span>
+        </div>
+
+        {/* Description */}
+        {scene.desc && (
+          <p className="text-xs text-surface-500 line-clamp-2 leading-relaxed">{scene.desc}</p>
+        )}
+
+        {/* Tags */}
+        {scene.tags && scene.tags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {scene.tags.slice(0, 3).map(tag => (
+              <span key={tag} className="text-[10px] px-2 py-0.5 rounded-md bg-surface-100 text-surface-600 font-medium">
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Action Buttons */}
+        <div className="flex items-center gap-2 mt-1">
+          <button
+            type="button"
+            onClick={() => runDemoAnalysis(scene)}
+            disabled={!scene.available || isAnalyzing}
+            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold rounded-lg transition-all ${
+              scene.available && !isAnalyzing
+                ? `${sensor.accentText} bg-white border-2 ${sensor.accentBorder} hover:shadow-md hover:scale-[1.02]`
+                : 'bg-surface-100 text-surface-400 cursor-not-allowed border-2 border-transparent'
+            }`}
+          >
+            {isAnalyzing ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Analyzing…
+              </>
+            ) : (
+              <>
+                <Play className="h-3.5 w-3.5" />
+                Analyze
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => viewDemoResults(scene)}
+            disabled={!scene.available || !hasResults || isAnalyzing}
+            title={!hasResults ? 'No pre-computed results available' : 'View pre-computed results'}
+            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold rounded-lg transition-all ${
+              scene.available && hasResults && !isAnalyzing
+                ? 'bg-surface-900 text-white hover:bg-surface-700 hover:shadow-md hover:scale-[1.02]'
+                : 'bg-surface-100 text-surface-400 cursor-not-allowed'
+            }`}
+          >
+            <Eye className="h-3.5 w-3.5" />
+            View Results
+          </button>
+        </div>
+
+        {/* Demo badge */}
+        <div className="absolute top-3 right-3">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <Sparkles className="h-2.5 w-2.5" />
+            DEMO
+          </span>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-surface-50">
 
@@ -583,6 +813,91 @@ export default function IntelligencePage() {
       )}
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+
+        {/* ══════════════════ DEMO SCENES SECTION ══════════════════════════════ */}
+        {demoScenes.length > 0 && (
+          <div className="mb-10 pb-10 border-b border-surface-200">
+            <div className="flex items-start justify-between mb-5">
+              <div>
+                <h2 className="text-xl font-bold text-surface-900 flex items-center gap-2.5 mb-2">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  Quick Demo — Instant Results
+                </h2>
+                <p className="text-sm text-surface-600 leading-relaxed max-w-2xl">
+                  Pre-computed results from real EnMAP and Planet Tanager scenes. Perfect for presentations, testing, and exploring the analysis interface.
+                </p>
+              </div>
+            </div>
+
+            {/* EnMAP Demos */}
+            {demoScenes.filter(s => s.sensor === 'enmap' && s.available).length > 0 && (
+              <div className="mb-7">
+                <div className="flex items-center gap-2.5 mb-4">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-600 border border-primary-200">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-surface-900">EnMAP — Hyperspectral</h3>
+                    <p className="text-xs text-surface-500">224-band GeoTIFF • 30 m/px resolution</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {demoScenes
+                    .filter(s => s.sensor === 'enmap' && s.available)
+                    .slice(0, 6)
+                    .map(scene => {
+                      const sensor = SENSORS.find(s => s.id === 'enmap')!
+                      return <DemoSceneCard key={scene.scene_id} scene={scene} sensor={sensor} />
+                    })}
+                </div>
+              </div>
+            )}
+
+            {/* Tanager Demos */}
+            {demoScenes.filter(s => s.sensor === 'planet_tanager' && s.available).length > 0 && (
+              <div>
+                <div className="flex items-center gap-2.5 mb-4">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-purple-50 text-purple-600 border border-purple-200">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-surface-900">Planet Tanager — Hyperspectral</h3>
+                    <p className="text-xs text-surface-500">400+ channels • 5.4 m/px resolution</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {demoScenes
+                    .filter(s => s.sensor === 'planet_tanager' && s.available)
+                    .slice(0, 6)
+                    .map(scene => {
+                      const sensor = SENSORS.find(s => s.id === 'planet_tanager')!
+                      return <DemoSceneCard key={scene.scene_id} scene={scene} sensor={sensor} />
+                    })}
+                </div>
+              </div>
+            )}
+
+            {loadingDemo && (
+              <div className="text-center py-12">
+                <Loader2 className="h-7 w-7 animate-spin text-primary-500 mx-auto mb-3" />
+                <p className="text-sm text-surface-600 font-medium">Loading demo scenes…</p>
+              </div>
+            )}
+
+            <div className="mt-5 pt-5 border-t border-surface-100">
+              <p className="text-xs text-surface-400 italic leading-relaxed flex items-start gap-2">
+                <svg className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+                <span>
+                  Demo scenes use pre-computed results for instant playback. For fresh analysis on new data, use the upload or scene selection below.
+                </span>
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* ── Mode tab switcher ─────────────────────────────────────────────── */}
         <div className="flex gap-1 mb-8 bg-surface-100 rounded-lg p-1 w-fit max-w-full overflow-x-auto" role="tablist" aria-label="Analysis input mode">

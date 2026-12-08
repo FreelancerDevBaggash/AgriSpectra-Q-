@@ -1,0 +1,1506 @@
+{
+  "title": "AgriSpectra-Q: Independent Scene Testing, Algorithm Agreement, Robustness, and Agricultural Validation Readiness",
+  "generated_utc": "2026-11-28T02:09:28.491226+00:00",
+  "project_root": "/home/ubuntu/AgriSpectra-Q-",
+  "repository": "https://github.com/FreelancerDevBaggash/AgriSpectra-Q-",
+  "repository_commit": "06561a072c1b2369a30a67df9938d4bffffd0d11",
+  "scope_note": "New results only; historical outputs under results/independent_tanager were not edited. Proposed TRUST is a newly developed TRUST-inspired analytical implementation and is not the original TRUST software.",
+  "inputs": {
+    "scene_A_hdf5": {
+      "path": "/home/ubuntu/scene_from_drive.h5",
+      "exists": true,
+      "size_bytes": 493171643,
+      "sha256": "ed0510c50e594b2301ef05f6b8759a1ad24029b9bc2d57d3ca9315fb626ee990"
+    },
+    "scene_B_hdf5": {
+      "path": "/home/ubuntu/scene_tanager_site.h5",
+      "exists": true,
+      "size_bytes": 1047878062,
+      "sha256": "74a751f97e80acf14faa9b2b040d1f020b2e85162414225ea1761123ac823578"
+    },
+    "proposed_trust_implementation": {
+      "path": "/home/ubuntu/tanager_trust_reproducible.py",
+      "exists": true,
+      "size_bytes": 21039,
+      "sha256": "cac2e10d23e09cb14c7b66b8262949e367de185bd16534737841889422fae890"
+    },
+    "live_matrix_engine_core": {
+      "path": "/home/ubuntu/AgriSpectra-Q-/backend/engine/live_matrix_engine.py",
+      "exists": true,
+      "size_bytes": 17013,
+      "sha256": "fe8bcd93b8bb111de6d3463fde3b2f008b4bb80b5afc189679cefcb690aa388e"
+    }
+  },
+  "historical_scene_A_live_matrix_inputs_read_only": {
+    "risk_map.tif": {
+      "path": "/home/ubuntu/AgriSpectra-Q-/results/independent_tanager/AGRQ-TANAGER-INDEPENDENT-20250504-030711-32-4001/planet_tanager_20250504_030711_32_4001/risk_map.tif",
+      "exists": true,
+      "size_bytes": 1142176,
+      "sha256": "c8ecdca223395e0c32bd91aaa85606240296b8b25360dc0f3c7d2e068c01c24d"
+    },
+    "priority_map.tif": {
+      "path": "/home/ubuntu/AgriSpectra-Q-/results/independent_tanager/AGRQ-TANAGER-INDEPENDENT-20250504-030711-32-4001/planet_tanager_20250504_030711_32_4001/priority_map.tif",
+      "exists": true,
+      "size_bytes": 63242,
+      "sha256": "6a9c567b2316b3b69c675c9d2fc64eda80142adacb838a1a51d96ef104b7ce2d"
+    },
+    "zones.geojson": {
+      "path": "/home/ubuntu/AgriSpectra-Q-/results/independent_tanager/AGRQ-TANAGER-INDEPENDENT-20250504-030711-32-4001/planet_tanager_20250504_030711_32_4001/zones.geojson",
+      "exists": true,
+      "size_bytes": 587582,
+      "sha256": "680884e913d954ee88ff4b7605ba8ab26560f930704c9e27d0fa957ca848f389"
+    },
+    "zones_corrected_exact_multipart.geojson": {
+      "path": "/home/ubuntu/AgriSpectra-Q-/results/independent_tanager/AGRQ-TANAGER-INDEPENDENT-20250504-030711-32-4001/planet_tanager_20250504_030711_32_4001/zones_corrected_exact_multipart.geojson",
+      "exists": true,
+      "size_bytes": 560088,
+      "sha256": "e0956aff1eeac7dfa3298437361629e71971c28e1c9307a65026b92a879885cf"
+    }
+  },
+  "software_versions": {
+    "python": "3.12.3",
+    "numpy": "2.5.5",
+    "h5py": "3.16.0",
+    "rasterio": "1.5.2",
+    "scipy": "1.18.1",
+    "matplotlib": "3.11.2",
+    "pyproj": "3.8.0"
+  },
+  "scenes": {
+    "A": {
+      "scene_id": "20250504_030711_32_4001",
+      "product": "toa_radiance",
+      "dimensions_rows_cols": [
+        585,
+        899
+      ],
+      "source_bands": 426,
+      "proposed_trust_bands_selected": 354,
+      "valid_pixels": 418485,
+      "valid_fraction": 0.795727446450472,
+      "crs": "EPSG:32650",
+      "pixel_size_m": [
+        30.0,
+        30.0
+      ],
+      "proposed_trust_settings": {
+        "method": "proposed_reproducible_TRUST_inspired_v1_not_original",
+        "random_seed": 2026,
+        "reservoir_size": 100000,
+        "statistics_stride_px": 2,
+        "tile_size_px": 128,
+        "runtime_seconds": 24.416250489999584,
+        "process_peak_rss_gib_at_end": 0.9910392761230469,
+        "mask_rule": "exclude nodata_pixels, beta_cloud_mask, beta_cirrus_mask values 1/255 and require all selected bands finite/non-fill",
+        "wavelength_filter_nm": {
+          "excluded_water_windows_nm": [
+            [
+              1340.0,
+              1445.0
+            ],
+            [
+              1790.0,
+              1970.0
+            ]
+          ],
+          "honor_file_good_wavelengths": false,
+          "lower_inclusive": 400,
+          "upper_inclusive": 2450
+        },
+        "priority_rule": {
+          "abstain": "score < P80",
+          "inspect": "score >= scene P95",
+          "monitor": "P80 <= score < P95",
+          "thresholds": {
+            "p50": 0.0,
+            "p80": 1.4229368448257451,
+            "p95": 6.216077232360835
+          }
+        },
+        "zone_rule": "8-connected P95 components, retain >= minimum pixels",
+        "zones": {
+          "all_components": 709,
+          "minimum_pixels": 9,
+          "retained_area_ha": 1745.19,
+          "retained_components": 205,
+          "retained_pixels": 19391
+        }
+      },
+      "comparison": {
+        "valid_mask_source": "Reconstructed directly from original HDF5; exact match to saved Proposed TRUST mask",
+        "threshold_metrics_file": "01_unified_comparison/scene_A_common_mask_threshold_metrics.csv",
+        "p95_metrics": [
+          {
+            "threshold": "P50",
+            "intersection_pixels": 165091,
+            "union_pixels": 253393,
+            "trust_selected_pixels": 209242,
+            "live_matrix_selected_pixels": 209242,
+            "iou_jaccard": 0.6515215495297818,
+            "precision_trust_vs_live": 0.7889955171523881,
+            "recall_trust_vs_live": 0.7889955171523881,
+            "f1": 0.7889955171523881,
+            "trust_selected_pct_common": 49.99988052140459,
+            "live_matrix_selected_pct_common": 49.99988052140459
+          },
+          {
+            "threshold": "P80",
+            "intersection_pixels": 40801,
+            "union_pixels": 126593,
+            "trust_selected_pixels": 83697,
+            "live_matrix_selected_pixels": 83697,
+            "iou_jaccard": 0.32230060113908354,
+            "precision_trust_vs_live": 0.487484617130841,
+            "recall_trust_vs_live": 0.487484617130841,
+            "f1": 0.487484617130841,
+            "trust_selected_pct_common": 20.0,
+            "live_matrix_selected_pct_common": 20.0
+          },
+          {
+            "threshold": "P95",
+            "intersection_pixels": 4913,
+            "union_pixels": 36935,
+            "trust_selected_pixels": 20924,
+            "live_matrix_selected_pixels": 20924,
+            "iou_jaccard": 0.13301746311087045,
+            "precision_trust_vs_live": 0.23480214108201108,
+            "recall_trust_vs_live": 0.23480214108201108,
+            "f1": 0.23480214108201108,
+            "trust_selected_pct_common": 4.999940260702295,
+            "live_matrix_selected_pct_common": 4.999940260702295
+          }
+        ]
+      }
+    },
+    "B": {
+      "scene_id": "20250501_143138_87_4001",
+      "product": "surface_reflectance",
+      "dimensions_rows_cols": [
+        752,
+        784
+      ],
+      "source_bands": 426,
+      "proposed_trust_bands_selected": 352,
+      "valid_pixels": 422519,
+      "valid_fraction": 0.7166586381893183,
+      "crs": "EPSG:32721",
+      "pixel_size_m": [
+        30.0,
+        30.0
+      ],
+      "proposed_trust_settings": {
+        "method": "proposed_reproducible_TRUST_inspired_v1_not_original",
+        "random_seed": 2026,
+        "reservoir_size": 100000,
+        "statistics_stride_px": 2,
+        "tile_size_px": 128,
+        "runtime_seconds": 24.88989853000021,
+        "process_peak_rss_gib_at_end": 0.9436683654785156,
+        "mask_rule": "exclude nodata_pixels, beta_cloud_mask, beta_cirrus_mask values 1/255 and require all selected bands finite/non-fill",
+        "wavelength_filter_nm": {
+          "excluded_water_windows_nm": [
+            [
+              1340.0,
+              1445.0
+            ],
+            [
+              1790.0,
+              1970.0
+            ]
+          ],
+          "honor_file_good_wavelengths": true,
+          "lower_inclusive": 400,
+          "upper_inclusive": 2450
+        },
+        "priority_rule": {
+          "abstain": "score < P80",
+          "inspect": "score >= scene P95",
+          "monitor": "P80 <= score < P95",
+          "thresholds": {
+            "p50": 0.0,
+            "p80": 1.2913031578063967,
+            "p95": 6.033163166046129
+          }
+        },
+        "zone_rule": "8-connected P95 components, retain >= minimum pixels",
+        "zones": {
+          "all_components": 891,
+          "minimum_pixels": 9,
+          "retained_area_ha": 1734.39,
+          "retained_components": 196,
+          "retained_pixels": 19271
+        }
+      },
+      "comparison": {
+        "valid_mask_source": "Reconstructed directly from original HDF5; exact match to saved Proposed TRUST mask",
+        "threshold_metrics_file": "01_unified_comparison/scene_B_common_mask_threshold_metrics.csv",
+        "p95_metrics": [
+          {
+            "threshold": "P50",
+            "intersection_pixels": 148091,
+            "union_pixels": 274429,
+            "trust_selected_pixels": 211260,
+            "live_matrix_selected_pixels": 211260,
+            "iou_jaccard": 0.5396332020303977,
+            "precision_trust_vs_live": 0.7009893022815488,
+            "recall_trust_vs_live": 0.7009893022815488,
+            "f1": 0.7009893022815488,
+            "trust_selected_pct_common": 50.000118337873566,
+            "live_matrix_selected_pct_common": 50.000118337873566
+          },
+          {
+            "threshold": "P80",
+            "intersection_pixels": 46343,
+            "union_pixels": 122665,
+            "trust_selected_pixels": 84504,
+            "live_matrix_selected_pixels": 84504,
+            "iou_jaccard": 0.37780132882240247,
+            "precision_trust_vs_live": 0.5484119094954085,
+            "recall_trust_vs_live": 0.5484119094954085,
+            "f1": 0.5484119094954085,
+            "trust_selected_pct_common": 20.000047335149425,
+            "live_matrix_selected_pct_common": 20.000047335149425
+          },
+          {
+            "threshold": "P95",
+            "intersection_pixels": 10649,
+            "union_pixels": 31603,
+            "trust_selected_pixels": 21126,
+            "live_matrix_selected_pixels": 21126,
+            "iou_jaccard": 0.3369616808530836,
+            "precision_trust_vs_live": 0.5040708132159425,
+            "recall_trust_vs_live": 0.5040708132159425,
+            "f1": 0.5040708132159425,
+            "trust_selected_pct_common": 5.000011833787356,
+            "live_matrix_selected_pct_common": 5.000011833787356
+          }
+        ]
+      }
+    }
+  },
+  "experiment_02_ablation": {
+    "table": "02_ablation_analysis/ablation_results.csv",
+    "rows": [
+      {
+        "variant": "proposed_TRUST_baseline",
+        "valid_pixels": "418485",
+        "selected_p95_pixels": "20924",
+        "iou_vs_proposed_baseline": "1.0",
+        "intersection_vs_baseline": "20924",
+        "union_vs_baseline": "20924",
+        "score_median": "0.0",
+        "score_mean": "1.1645690202713013",
+        "score_p95": "6.2160773277282715",
+        "score_p99": "14.421191215515137",
+        "run_time_s": "23.01536846900035"
+      },
+      {
+        "variant": "without_tile_normalization",
+        "valid_pixels": "418485",
+        "selected_p95_pixels": "20924",
+        "iou_vs_proposed_baseline": "0.12265264513359803",
+        "intersection_vs_baseline": "4572",
+        "union_vs_baseline": "37276",
+        "score_median": "0.7653919458389282",
+        "score_mean": "1.3854291439056396",
+        "score_p95": "3.758411169052124",
+        "score_p99": "4.586851119995117",
+        "run_time_s": "23.01536846900035"
+      },
+      {
+        "variant": "without_negative_clipping",
+        "valid_pixels": "418485",
+        "selected_p95_pixels": "20924",
+        "iou_vs_proposed_baseline": "1.0",
+        "intersection_vs_baseline": "20924",
+        "union_vs_baseline": "20924",
+        "score_median": "0.0",
+        "score_mean": "0.861382782459259",
+        "score_p95": "6.2160773277282715",
+        "score_p99": "14.421191215515137",
+        "run_time_s": "23.01536846900035"
+      },
+      {
+        "variant": "mean_std_with_same_tile_normalization",
+        "valid_pixels": "418485",
+        "selected_p95_pixels": "20924",
+        "iou_vs_proposed_baseline": "0.5798852310480217",
+        "intersection_vs_baseline": "15360",
+        "union_vs_baseline": "26488",
+        "score_median": "0.0",
+        "score_mean": "0.941059410572052",
+        "score_p95": "4.790925979614258",
+        "score_p99": "11.046778678894043",
+        "run_time_s": "23.01536846900035"
+      },
+      {
+        "variant": "32_evenly_spaced_raw_bands_same_common_mask",
+        "valid_pixels": "418485",
+        "selected_p95_pixels": "20924",
+        "iou_vs_proposed_baseline": "0.7851719136592441",
+        "intersection_vs_baseline": "18406",
+        "union_vs_baseline": "23442",
+        "score_median": "0.0",
+        "score_mean": "1.1106247901916504",
+        "score_p95": "5.847268104553223",
+        "score_p99": "13.026042938232422",
+        "run_time_s": "10.015139879000344"
+      }
+    ],
+    "connectivity_table": "02_ablation_analysis/connectivity_zone_ablation.csv"
+  },
+  "experiment_03_robustness": {
+    "baseline": {
+      "seed": 2026,
+      "reservoir_capacity": 100000,
+      "tile_size_px": 128,
+      "stride": 2,
+      "minimum_zone_pixels": 9,
+      "connectivity": 8
+    },
+    "runs": [
+      {
+        "scene": "A",
+        "scene_id": "20250504_030711_32_4001",
+        "variant": "seed42",
+        "seed": 42,
+        "reservoir_capacity": 100000,
+        "tile_size_px": 128,
+        "common_valid_pixels": 418485,
+        "p95_score_threshold": 6.22221565246582,
+        "p95_threshold_pixels_ge": 20926,
+        "p95_exact_rank_pixels": 20924,
+        "p95_iou_vs_baseline": 0.9984718242597899,
+        "intersection_pixels": 20908,
+        "union_pixels": 20940,
+        "spearman_rho_vs_baseline": 0.9998867096885123,
+        "score_p50": 0.0,
+        "score_p80": 1.422914981842041,
+        "score_p90": 3.3718481540679974,
+        "score_p95": 6.22221565246582,
+        "score_p97_5": 9.740717887878368,
+        "score_p99": 14.424394645690876,
+        "runtime_seconds": 23.09104043699972,
+        "peak_rss_gib": 1.0028343200683594,
+        "retained_zones_P95_min9": 205,
+        "retained_pixels_P95_min9": 19403,
+        "retained_area_ha_P95_min9": 1746.27,
+        "output_folder": "results/advanced_validation/03_robustness_testing/runs/sceneA_seed42_cap100000_tile128"
+      },
+      {
+        "scene": "A",
+        "scene_id": "20250504_030711_32_4001",
+        "variant": "seed314159",
+        "seed": 314159,
+        "reservoir_capacity": 100000,
+        "tile_size_px": 128,
+        "common_valid_pixels": 418485,
+        "p95_score_threshold": 6.219008922576904,
+        "p95_threshold_pixels_ge": 20925,
+        "p95_exact_rank_pixels": 20924,
+        "p95_iou_vs_baseline": 0.9985672668226754,
+        "intersection_pixels": 20909,
+        "union_pixels": 20939,
+        "spearman_rho_vs_baseline": 0.9998444438407618,
+        "score_p50": 0.0,
+        "score_p80": 1.4225248575210574,
+        "score_p90": 3.3700180053710938,
+        "score_p95": 6.219008731842039,
+        "score_p97_5": 9.735108375549316,
+        "score_p99": 14.433199424743606,
+        "runtime_seconds": 22.827364879000015,
+        "peak_rss_gib": 1.015533447265625,
+        "retained_zones_P95_min9": 205,
+        "retained_pixels_P95_min9": 19394,
+        "retained_area_ha_P95_min9": 1745.46,
+        "output_folder": "results/advanced_validation/03_robustness_testing/runs/sceneA_seed314159_cap100000_tile128"
+      },
+      {
+        "scene": "A",
+        "scene_id": "20250504_030711_32_4001",
+        "variant": "capacity25k",
+        "seed": 2026,
+        "reservoir_capacity": 25000,
+        "tile_size_px": 128,
+        "common_valid_pixels": 418485,
+        "p95_score_threshold": 6.210665702819824,
+        "p95_threshold_pixels_ge": 20925,
+        "p95_exact_rank_pixels": 20924,
+        "p95_iou_vs_baseline": 0.9943763999428108,
+        "intersection_pixels": 20865,
+        "union_pixels": 20983,
+        "spearman_rho_vs_baseline": 0.9993423475186558,
+        "score_p50": 0.0,
+        "score_p80": 1.4211101055145268,
+        "score_p90": 3.371964454650879,
+        "score_p95": 6.210665798187253,
+        "score_p97_5": 9.718388843536358,
+        "score_p99": 14.444739456176748,
+        "runtime_seconds": 22.70133376299964,
+        "peak_rss_gib": 0.3747978210449219,
+        "retained_zones_P95_min9": 201,
+        "retained_pixels_P95_min9": 19374,
+        "retained_area_ha_P95_min9": 1743.66,
+        "output_folder": "results/advanced_validation/03_robustness_testing/runs/sceneA_capacity25k_cap25000_tile128"
+      },
+      {
+        "scene": "A",
+        "scene_id": "20250504_030711_32_4001",
+        "variant": "capacity50k",
+        "seed": 2026,
+        "reservoir_capacity": 50000,
+        "tile_size_px": 128,
+        "common_valid_pixels": 418485,
+        "p95_score_threshold": 6.214223384857178,
+        "p95_threshold_pixels_ge": 20926,
+        "p95_exact_rank_pixels": 20924,
+        "p95_iou_vs_baseline": 0.9968506942787613,
+        "intersection_pixels": 20891,
+        "union_pixels": 20957,
+        "spearman_rho_vs_baseline": 0.9995863252095916,
+        "score_p50": 0.0,
+        "score_p80": 1.422579288482666,
+        "score_p90": 3.367000484466561,
+        "score_p95": 6.214223384857178,
+        "score_p97_5": 9.731208324432343,
+        "score_p99": 14.462950286865228,
+        "runtime_seconds": 23.11893037200025,
+        "peak_rss_gib": 0.6423797607421875,
+        "retained_zones_P95_min9": 206,
+        "retained_pixels_P95_min9": 19410,
+        "retained_area_ha_P95_min9": 1746.9,
+        "output_folder": "results/advanced_validation/03_robustness_testing/runs/sceneA_capacity50k_cap50000_tile128"
+      },
+      {
+        "scene": "A",
+        "scene_id": "20250504_030711_32_4001",
+        "variant": "tile256",
+        "seed": 2026,
+        "reservoir_capacity": 100000,
+        "tile_size_px": 256,
+        "common_valid_pixels": 418485,
+        "p95_score_threshold": 6.089886665344238,
+        "p95_threshold_pixels_ge": 20925,
+        "p95_exact_rank_pixels": 20924,
+        "p95_iou_vs_baseline": 0.35404128648158933,
+        "intersection_pixels": 10942,
+        "union_pixels": 30906,
+        "spearman_rho_vs_baseline": 0.7971091929966158,
+        "score_p50": 0.0,
+        "score_p80": 2.3415373802185067,
+        "score_p90": 4.6290369033813485,
+        "score_p95": 6.089886569976806,
+        "score_p97_5": 7.90084171295166,
+        "score_p99": 9.899871826171875,
+        "runtime_seconds": 9.559485206000318,
+        "peak_rss_gib": 1.0409889221191406,
+        "retained_zones_P95_min9": 279,
+        "retained_pixels_P95_min9": 18760,
+        "retained_area_ha_P95_min9": 1688.4,
+        "output_folder": "results/advanced_validation/03_robustness_testing/runs/sceneA_tile256_cap100000_tile256"
+      },
+      {
+        "scene": "B",
+        "scene_id": "20250501_143138_87_4001",
+        "variant": "seed42",
+        "seed": 42,
+        "reservoir_capacity": 100000,
+        "tile_size_px": 128,
+        "common_valid_pixels": 422519,
+        "p95_score_threshold": 6.029199600219727,
+        "p95_threshold_pixels_ge": 21126,
+        "p95_exact_rank_pixels": 21126,
+        "p95_iou_vs_baseline": 0.9985809564353626,
+        "intersection_pixels": 21111,
+        "union_pixels": 21141,
+        "spearman_rho_vs_baseline": 0.9998273916341227,
+        "score_p50": 0.0,
+        "score_p80": 1.291475510597229,
+        "score_p90": 3.2888474464416544,
+        "score_p95": 6.029199457168579,
+        "score_p97_5": 10.06416435241698,
+        "score_p99": 15.406985607147218,
+        "runtime_seconds": 24.463384843999847,
+        "peak_rss_gib": 0.9465522766113281,
+        "retained_zones_P95_min9": 195,
+        "retained_pixels_P95_min9": 19276,
+        "retained_area_ha_P95_min9": 1734.84,
+        "output_folder": "results/advanced_validation/03_robustness_testing/runs/sceneB_seed42_cap100000_tile128"
+      },
+      {
+        "scene": "B",
+        "scene_id": "20250501_143138_87_4001",
+        "variant": "seed314159",
+        "seed": 314159,
+        "reservoir_capacity": 100000,
+        "tile_size_px": 128,
+        "common_valid_pixels": 422519,
+        "p95_score_threshold": 6.03304386138916,
+        "p95_threshold_pixels_ge": 21126,
+        "p95_exact_rank_pixels": 21126,
+        "p95_iou_vs_baseline": 0.9983919027574139,
+        "intersection_pixels": 21109,
+        "union_pixels": 21143,
+        "spearman_rho_vs_baseline": 0.9997074106316541,
+        "score_p50": 0.0,
+        "score_p80": 1.291467308998108,
+        "score_p90": 3.2882144927978523,
+        "score_p95": 6.033043861389153,
+        "score_p97_5": 10.066799831390375,
+        "score_p99": 15.414231719970713,
+        "runtime_seconds": 23.033816307999587,
+        "peak_rss_gib": 1.0361785888671875,
+        "retained_zones_P95_min9": 195,
+        "retained_pixels_P95_min9": 19270,
+        "retained_area_ha_P95_min9": 1734.3,
+        "output_folder": "results/advanced_validation/03_robustness_testing/runs/sceneB_seed314159_cap100000_tile128"
+      },
+      {
+        "scene": "B",
+        "scene_id": "20250501_143138_87_4001",
+        "variant": "capacity25k",
+        "seed": 2026,
+        "reservoir_capacity": 25000,
+        "tile_size_px": 128,
+        "common_valid_pixels": 422519,
+        "p95_score_threshold": 6.161255359649658,
+        "p95_threshold_pixels_ge": 21127,
+        "p95_exact_rank_pixels": 21126,
+        "p95_iou_vs_baseline": 0.9818940850884188,
+        "intersection_pixels": 20933,
+        "union_pixels": 21319,
+        "spearman_rho_vs_baseline": 0.9955991808404541,
+        "score_p50": 0.0,
+        "score_p80": 1.299158620834351,
+        "score_p90": 3.354172277450562,
+        "score_p95": 6.161255359649658,
+        "score_p97_5": 10.155928659439068,
+        "score_p99": 15.481046676635742,
+        "runtime_seconds": 23.90474120500039,
+        "peak_rss_gib": 0.3627510070800781,
+        "retained_zones_P95_min9": 200,
+        "retained_pixels_P95_min9": 19323,
+        "retained_area_ha_P95_min9": 1739.07,
+        "output_folder": "results/advanced_validation/03_robustness_testing/runs/sceneB_capacity25k_cap25000_tile128"
+      },
+      {
+        "scene": "B",
+        "scene_id": "20250501_143138_87_4001",
+        "variant": "capacity50k",
+        "seed": 2026,
+        "reservoir_capacity": 50000,
+        "tile_size_px": 128,
+        "common_valid_pixels": 422519,
+        "p95_score_threshold": 6.020075798034668,
+        "p95_threshold_pixels_ge": 21126,
+        "p95_exact_rank_pixels": 21126,
+        "p95_iou_vs_baseline": 0.9920792079207921,
+        "intersection_pixels": 21042,
+        "union_pixels": 21210,
+        "spearman_rho_vs_baseline": 0.9985412570402205,
+        "score_p50": 0.0,
+        "score_p80": 1.288605809211731,
+        "score_p90": 3.27554397583008,
+        "score_p95": 6.020075750350951,
+        "score_p97_5": 10.101056337356566,
+        "score_p99": 15.479834442138676,
+        "runtime_seconds": 23.83274985299977,
+        "peak_rss_gib": 0.625030517578125,
+        "retained_zones_P95_min9": 194,
+        "retained_pixels_P95_min9": 19266,
+        "retained_area_ha_P95_min9": 1733.94,
+        "output_folder": "results/advanced_validation/03_robustness_testing/runs/sceneB_capacity50k_cap50000_tile128"
+      },
+      {
+        "scene": "B",
+        "scene_id": "20250501_143138_87_4001",
+        "variant": "tile256",
+        "seed": 2026,
+        "reservoir_capacity": 100000,
+        "tile_size_px": 256,
+        "common_valid_pixels": 422519,
+        "p95_score_threshold": 6.527157306671143,
+        "p95_threshold_pixels_ge": 21126,
+        "p95_exact_rank_pixels": 21126,
+        "p95_iou_vs_baseline": 0.6691818433216133,
+        "intersection_pixels": 16939,
+        "union_pixels": 25313,
+        "spearman_rho_vs_baseline": 0.8810633236157723,
+        "score_p50": 0.0,
+        "score_p80": 1.1928323507308962,
+        "score_p90": 3.2910926818847663,
+        "score_p95": 6.527157449722289,
+        "score_p97_5": 10.90378746986389,
+        "score_p99": 13.53805749893189,
+        "runtime_seconds": 10.533097382999586,
+        "peak_rss_gib": 1.0153617858886719,
+        "retained_zones_P95_min9": 184,
+        "retained_pixels_P95_min9": 19505,
+        "retained_area_ha_P95_min9": 1755.45,
+        "output_folder": "results/advanced_validation/03_robustness_testing/runs/sceneB_tile256_cap100000_tile256"
+      }
+    ],
+    "threshold_zone_results_file": "03_robustness_testing/threshold_zone_sensitivity.csv",
+    "recommended_default": "Retain seed=2026, reservoir=100000, tile=128, 8-connectivity, min-zone=9 as the reproducibility default until external validation; report top-5% and threshold comparisons as within-scene screening only. Tile size requires a sensitivity caveat because it intentionally changes local normalization."
+  },
+  "experiment_04_live_matrix_scene_B": {
+    "experiment": "04 Live Matrix second-scene execution",
+    "run_id": "AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127",
+    "scene_id": "20250501_143138_87_4001",
+    "source_file": "/home/ubuntu/scene_tanager_site.h5",
+    "source_sha256": "74a751f97e80acf14faa9b2b040d1f020b2e85162414225ea1761123ac823578",
+    "source_size_bytes": 1047878062,
+    "source_dataset": "HDFEOS/GRIDS/HYP/Data Fields/surface_reflectance",
+    "product_type": "Planet Tanager surface reflectance; unit Unitless",
+    "source_cube_shape_bands_rows_cols": [
+      426,
+      752,
+      784
+    ],
+    "adaptation": "selected 32 raw bands by evenly spaced indices np.linspace(0,425,32,dtype=int), converted to float32 GeoTIFF with original projected grid; unselected bands not used by Live Matrix core",
+    "selected_band_indices_zero_based": [
+      0,
+      13,
+      27,
+      41,
+      54,
+      68,
+      82,
+      95,
+      109,
+      123,
+      137,
+      150,
+      164,
+      178,
+      191,
+      205,
+      219,
+      233,
+      246,
+      260,
+      274,
+      287,
+      301,
+      315,
+      329,
+      342,
+      356,
+      370,
+      383,
+      397,
+      411,
+      425
+    ],
+    "mask_rule": "exclude Planet nodata_pixels, beta_cloud_mask, beta_cirrus_mask flagged values 1 or 255; require finite/non-fill values for all 32 selected layers; masked output pixels written as -9999",
+    "mask_clear_pixels_from_masks": 422519,
+    "live_matrix_valid_pixels": 422519,
+    "crs": "EPSG:32721",
+    "pixel_size_m": [
+      30.0,
+      30.0
+    ],
+    "thresholds_from_engine": {
+      "low_medium_q50": 0.6510080099105835,
+      "medium_high_q80": 0.8616278767585754,
+      "high_priority_q95": 1.5104153156280518
+    },
+    "risk_formula": "engine RMS z-score over 32 input layers using global per-band mean/std; q50/q80/q95 thresholds within this scene",
+    "spatial_grouping": "engine 8-connected q95 components; retains component >=9 pixels; additional vectorization fixes geometry coverage while preserving same pixel mask",
+    "engine_source_path": "/home/ubuntu/AgriSpectra-Q-/backend/engine/live_matrix_engine.py",
+    "engine_git_commit": "06561a072c1b2369a30a67df9938d4bffffd0d11",
+    "engine_core_modified": false,
+    "engine_band_vector_adapter": "BANDS=np.arange(32), applied only in the importing process, not written to the repository core",
+    "processing_seconds_engine": 2.8841239169996697,
+    "processing_seconds_wall": 2.8853894250005396,
+    "total_wall_seconds_including_conversion_and_QC": 9.988404006000565,
+    "peak_rss_gib_process": 0.3404273986816406,
+    "versions": {
+      "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+      "numpy": "2.5.5",
+      "rasterio": "1.5.2",
+      "h5py": "3.16.0",
+      "scipy": "1.18.1"
+    },
+    "raw_engine_metrics_note": "Engine metadata originally hardcodes phrase “EnMAP bands”; metrics_engine_raw.json preserves original text, corrected metrics.json clarifies actual sensor while preserving measured outputs.",
+    "geojson_qc": {
+      "engine_native_geojson_vs_retained_mask": {
+        "features": 124,
+        "rasterized_pixels": 16299,
+        "expected_retained_pixels": 20183,
+        "intersection_pixels": 16299,
+        "omission_pixels": 3884,
+        "extra_pixels": 0,
+        "pixel_iou": 0.8075608185106278
+      },
+      "reconstructed_geojson_vs_retained_mask": {
+        "features": 124,
+        "rasterized_pixels": 20183,
+        "expected_retained_pixels": 20183,
+        "intersection_pixels": 20183,
+        "omission_pixels": 0,
+        "extra_pixels": 0,
+        "pixel_iou": 1.0
+      },
+      "expected_8connected_components_ge9": 124,
+      "retained_pixels": 20183,
+      "p95_total_pixels_in_priority_raster": 21126,
+      "minimum_zone_pixels": 9,
+      "connectivity": 8,
+      "geometry_reprojection_round_trip": "WGS84 GeoJSON transformed back to scene CRS before rasterization"
+    },
+    "outputs": [
+      "tanager_scene_B_32band_input.tif",
+      "planet_tanager_20250501_143138_87_4001/risk_map.tif",
+      "planet_tanager_20250501_143138_87_4001/priority_map.tif",
+      "planet_tanager_20250501_143138_87_4001/zones.geojson",
+      "planet_tanager_20250501_143138_87_4001/zones_engine_native.geojson",
+      "planet_tanager_20250501_143138_87_4001/zones.csv",
+      "planet_tanager_20250501_143138_87_4001/zones_reconstructed.csv",
+      "planet_tanager_20250501_143138_87_4001/retained_p95_zone_mask.tif",
+      "planet_tanager_20250501_143138_87_4001/scene_statistics.json",
+      "planet_tanager_20250501_143138_87_4001/metrics.json",
+      "planet_tanager_20250501_143138_87_4001/metrics_engine_raw.json",
+      "planet_tanager_20250501_143138_87_4001/geojson_quality_control.json"
+    ]
+  },
+  "experiment_05_agricultural_validation": {
+    "reference_inventory": "05_agricultural_validation/reference_data_inventory.csv",
+    "field_protocol": "05_agricultural_validation/field_validation_protocol.md",
+    "field_csv_template": "05_agricultural_validation/field_validation_data_template.csv",
+    "field_truth_available": false,
+    "satellite_or_landcover_rasters_downloaded": false,
+    "candidate_map_warning": "Algorithmic P95 anomaly candidates only; no crop mask applied and agriculture unconfirmed."
+  },
+  "historical_scene_A_vector_qc": "01_unified_comparison/scene_A_historical_geojson_quality_control.json",
+  "report": "reports/AgriSpectra-Q_Independent_Scene_Testing_Report_AR.md",
+  "tracked_advanced_validation_files": [
+    {
+      "path": "01_unified_comparison/scene_A_common_mask_threshold_metrics.csv",
+      "size_bytes": 680,
+      "sha256": "1a7324cbe80f15dabec7b936c1259d7c2617d5d6dfc1e2193c727e733f84b51c"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_hdf5_reconstructed_valid_mask.tif",
+      "size_bytes": 6751,
+      "sha256": "abf2b0dc0fd383a4385d3e9e6040f947fbf9359a1ec60884cc14c05ab763801e"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_historical_geojson_quality_control.json",
+      "size_bytes": 1473,
+      "sha256": "a9d01c178e0b3043e34ed801ee8780cf3da22ad6d253e2066046efbffffb0ff2"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_p95_agreement.png",
+      "size_bytes": 117375,
+      "sha256": "28e75c96b756ba18d4023d4dc03e20f0d3e006d311475bc0ec2c6b44747928ea"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_p95_agreement_classes.tif",
+      "size_bytes": 23916,
+      "sha256": "4542bb492f49f8c4393877faa273c897d7afec9c7525601adaff64b6c4a51907"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_p95_agreement_metrics.csv",
+      "size_bytes": 615,
+      "sha256": "b8e610bb82dd7d2fd0215ac42271dfdc0aac191f153e69bf0ed271386ff4a540"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_proposed_trust/baseline_rms_mean_std.tif",
+      "size_bytes": 1182302,
+      "sha256": "628f96552e0ded3283136124a48e5e8367a63b2d2bc46622fef89eb90dde1390"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_proposed_trust/proposed_trust_priority_classes.tif",
+      "size_bytes": 40008,
+      "sha256": "cf3f7132909d46a348b873ede99b6ace9410f7bfdd5b8395f281c21bfb47b7aa"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_proposed_trust/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 870305,
+      "sha256": "a1086dadfa3165bf2e81c95eed795db0a1767e0f88d36636e15552ddaa7500b0"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_proposed_trust/run_summary.json",
+      "size_bytes": 3311,
+      "sha256": "7a812d81c96896a0d3e14bc6a5da2fc4dea92ebf9e76a35ab269a2317ed96aad"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_proposed_trust/valid_pixel_mask.tif",
+      "size_bytes": 6726,
+      "sha256": "137cfc0449f74194f9b425f4bd89be2e4f53daf949c7e7ded2faf8bb81e50a3f"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_spatial_distribution.csv",
+      "size_bytes": 205,
+      "sha256": "66bfcd5401452378f0fb8c070dc9b1c3e7e38debc031b48e49459985ceacba4f"
+    },
+    {
+      "path": "01_unified_comparison/scene_A_unified_comparison.json",
+      "size_bytes": 2766,
+      "sha256": "e029b6778288a23f57aeb9027d36951aad8bbedf34dff529d611ea4affc3a7a1"
+    },
+    {
+      "path": "01_unified_comparison/scene_B_common_mask_threshold_metrics.csv",
+      "size_bytes": 599,
+      "sha256": "964d3692adb253d9114ceffb39cdeb7bde7e9e45eb394aee257456396811b359"
+    },
+    {
+      "path": "01_unified_comparison/scene_B_hdf5_reconstructed_valid_mask.tif",
+      "size_bytes": 4062,
+      "sha256": "c0d3c325ba674a6296bed55d4fdbb9e4ecf3b244b6b32d09b0b48a2979e164b3"
+    },
+    {
+      "path": "01_unified_comparison/scene_B_p95_agreement.png",
+      "size_bytes": 405914,
+      "sha256": "04c0045f852b07df39d5d532f819ce0446eda0daafaacc511f3e7e925d6c218d"
+    },
+    {
+      "path": "01_unified_comparison/scene_B_p95_agreement_classes.tif",
+      "size_bytes": 19186,
+      "sha256": "cc8c634202e45b396ba9b899be070e4aed627e6cb1079e1226ec8a6e90604706"
+    },
+    {
+      "path": "01_unified_comparison/scene_B_p95_agreement_metrics.csv",
+      "size_bytes": 645,
+      "sha256": "20e75add0c85f832387a6da82ca1d2de2c3017024c236a677fb3d938d28acff3"
+    },
+    {
+      "path": "01_unified_comparison/scene_B_spatial_distribution.csv",
+      "size_bytes": 205,
+      "sha256": "412fdf7e3ec77729f7de99766817c878c26fad7099796db4833fa2d9d1361583"
+    },
+    {
+      "path": "01_unified_comparison/scene_B_unified_comparison.json",
+      "size_bytes": 2544,
+      "sha256": "79b25a896a408d670615365f614b99e19b5bc37b4a4dc60effd6d289fcaf6e18"
+    },
+    {
+      "path": "01_unified_comparison/unified_compare.py",
+      "size_bytes": 8774,
+      "sha256": "8274de6dfcbde86b6af8fb01fb1a744d2b7de0517cca47a4c3559e3e2cd088ca"
+    },
+    {
+      "path": "01_unified_comparison/unified_compare_scene_b.py",
+      "size_bytes": 6707,
+      "sha256": "599f67af367cacfa2c8285972e46e072d02a65807682f155aa9cbdd1d59b3326"
+    },
+    {
+      "path": "02_ablation_analysis/32_evenly_spaced_bands_p95_change_map.tif",
+      "size_bytes": 13209,
+      "sha256": "fd35a30dae7c8785aaf52973ff848e6b96b99f6b1c368538b9331640fdf1568e"
+    },
+    {
+      "path": "02_ablation_analysis/ablation_32band_robust_tile_subset.tif",
+      "size_bytes": 665668,
+      "sha256": "e6b6cde504dd3de15ab13a3a961c930a4d7c0ad5cef2ef16f3da3372d38cf013"
+    },
+    {
+      "path": "02_ablation_analysis/ablation_and_connectivity.png",
+      "size_bytes": 133834,
+      "sha256": "a97e17f2d7addf25097cfceec389072ca91d930dc9d4fe4004217eeaa5457eec"
+    },
+    {
+      "path": "02_ablation_analysis/ablation_mean_std_same_tile_normalization.tif",
+      "size_bytes": 673634,
+      "sha256": "c677ee303c529c8a446c32898296540f19572ea403ebe5b48cfe2df87a052b9e"
+    },
+    {
+      "path": "02_ablation_analysis/ablation_metadata.json",
+      "size_bytes": 10531,
+      "sha256": "6e6f97f3eb1e542d829bbd7404d707f464ba47c61363d63e94fb7482e5801139"
+    },
+    {
+      "path": "02_ablation_analysis/ablation_no_negative_clipping.tif",
+      "size_bytes": 1207390,
+      "sha256": "729ecf911ff5871e198f96d97d14f0d4eaf3bb88a38970023c5ef0088c112c07"
+    },
+    {
+      "path": "02_ablation_analysis/ablation_no_tile_normalization.tif",
+      "size_bytes": 1163196,
+      "sha256": "45d417a73f0395075ab7730eb5b0b90baa6246777d2493f5629a8f653bea8c74"
+    },
+    {
+      "path": "02_ablation_analysis/ablation_results.csv",
+      "size_bytes": 924,
+      "sha256": "d9a718ce2584a0eae471e7b60ab5b78cf4af9dfdf11ebc850f42b29e52497cd1"
+    },
+    {
+      "path": "02_ablation_analysis/connectivity_zone_ablation.csv",
+      "size_bytes": 381,
+      "sha256": "415dd833334550171a2a1d7301e2fbcb3c08041ea4594fd3fdd2d68a76c3bdc7"
+    },
+    {
+      "path": "02_ablation_analysis/mean_std_with_same_tile_normalization_p95_change_map.tif",
+      "size_bytes": 15778,
+      "sha256": "d5d28a3f9b813b282ca0e6eeebb8cd5b7ae3266faf003fe7a7493694ecba22b0"
+    },
+    {
+      "path": "02_ablation_analysis/run_ablation.py",
+      "size_bytes": 10951,
+      "sha256": "99d675fd1bba2753018fe542b3a008c3f93af6be5b07d2cd8c488cbd8f5208fe"
+    },
+    {
+      "path": "02_ablation_analysis/run_output.json",
+      "size_bytes": 10531,
+      "sha256": "6e6f97f3eb1e542d829bbd7404d707f464ba47c61363d63e94fb7482e5801139"
+    },
+    {
+      "path": "02_ablation_analysis/without_negative_clipping_p95_change_map.tif",
+      "size_bytes": 10559,
+      "sha256": "d433950b5d0e2abda79e7c6dbfc44d37f7f7f5e3d4f26416efc9d706ded5ccfc"
+    },
+    {
+      "path": "02_ablation_analysis/without_tile_normalization_p95_change_map.tif",
+      "size_bytes": 20943,
+      "sha256": "a2980b1cd96ed34e53075ffcad0980d4cdb633f9cd3963e1df7890a60a6348a5"
+    },
+    {
+      "path": "03_robustness_testing/robustness_metadata.json",
+      "size_bytes": 24589,
+      "sha256": "dd9d25d6bba6eb1ebb7da8c695f6738aaaba2b584fb12a09ddd3e55f5ca1d7d8"
+    },
+    {
+      "path": "03_robustness_testing/robustness_sensitivity.png",
+      "size_bytes": 153873,
+      "sha256": "38491e5643da438340957c0ad2c88c0b6154abf777d2cf5e95c1e2e94c968b50"
+    },
+    {
+      "path": "03_robustness_testing/run_robustness.py",
+      "size_bytes": 6735,
+      "sha256": "32fdbac28e6a108506264da6ff3c6a4fe79e1593dbc2c37fba2a4bbda8b71dcd"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity25k_cap25000_tile128/baseline_rms_mean_std.tif",
+      "size_bytes": 1182302,
+      "sha256": "628f96552e0ded3283136124a48e5e8367a63b2d2bc46622fef89eb90dde1390"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity25k_cap25000_tile128/proposed_trust_priority_classes.tif",
+      "size_bytes": 39982,
+      "sha256": "75d0574a225872004937ee5b64c7982ae856db3354846336bde0e9ad60b5a328"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity25k_cap25000_tile128/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 870241,
+      "sha256": "db329ecf6589db95dce7d8c8804d1ff1cb4c9976628508cfd5f792664ed9d5b1"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity25k_cap25000_tile128/run_summary.json",
+      "size_bytes": 2882,
+      "sha256": "f82fc02c51bacb2acf4c506529976c514acbe57f4e8974e3a8c7e34df714078d"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity25k_cap25000_tile128/stderr.log",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity25k_cap25000_tile128/stdout.log",
+      "size_bytes": 2882,
+      "sha256": "f82fc02c51bacb2acf4c506529976c514acbe57f4e8974e3a8c7e34df714078d"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity25k_cap25000_tile128/valid_pixel_mask.tif",
+      "size_bytes": 6726,
+      "sha256": "137cfc0449f74194f9b425f4bd89be2e4f53daf949c7e7ded2faf8bb81e50a3f"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity50k_cap50000_tile128/baseline_rms_mean_std.tif",
+      "size_bytes": 1182302,
+      "sha256": "628f96552e0ded3283136124a48e5e8367a63b2d2bc46622fef89eb90dde1390"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity50k_cap50000_tile128/proposed_trust_priority_classes.tif",
+      "size_bytes": 40017,
+      "sha256": "113e9d65652571a17c1e95a2273f25e3db04d257a83b099e4e03f417a2b46636"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity50k_cap50000_tile128/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 870244,
+      "sha256": "01ac5b75c61c0a4c13086b9861a39050f33bbe2437581d4807ef7525d6b85f5d"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity50k_cap50000_tile128/run_summary.json",
+      "size_bytes": 2878,
+      "sha256": "e80af67403c98c2c54c4c0df501cd9007cb8069ac588f4139c092f2a9c489654"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity50k_cap50000_tile128/stderr.log",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity50k_cap50000_tile128/stdout.log",
+      "size_bytes": 2878,
+      "sha256": "e80af67403c98c2c54c4c0df501cd9007cb8069ac588f4139c092f2a9c489654"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_capacity50k_cap50000_tile128/valid_pixel_mask.tif",
+      "size_bytes": 6726,
+      "sha256": "137cfc0449f74194f9b425f4bd89be2e4f53daf949c7e7ded2faf8bb81e50a3f"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed314159_cap100000_tile128/baseline_rms_mean_std.tif",
+      "size_bytes": 1182302,
+      "sha256": "628f96552e0ded3283136124a48e5e8367a63b2d2bc46622fef89eb90dde1390"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed314159_cap100000_tile128/proposed_trust_priority_classes.tif",
+      "size_bytes": 40000,
+      "sha256": "b72ab9de778e4f3bd78b55949b4d488ee2f03c39db65c94308ccc6ddbd89f38e"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed314159_cap100000_tile128/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 870454,
+      "sha256": "07cd6950ae6eaae608b4b9e718223bc8a94e39aa52b87458aef5f3d48f3873a7"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed314159_cap100000_tile128/run_summary.json",
+      "size_bytes": 2885,
+      "sha256": "d46d11606c29429f119cdbcf70c202fa2799450d64928a69a82decc3622bc5b6"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed314159_cap100000_tile128/stderr.log",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed314159_cap100000_tile128/stdout.log",
+      "size_bytes": 2885,
+      "sha256": "d46d11606c29429f119cdbcf70c202fa2799450d64928a69a82decc3622bc5b6"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed314159_cap100000_tile128/valid_pixel_mask.tif",
+      "size_bytes": 6726,
+      "sha256": "137cfc0449f74194f9b425f4bd89be2e4f53daf949c7e7ded2faf8bb81e50a3f"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed42_cap100000_tile128/baseline_rms_mean_std.tif",
+      "size_bytes": 1182302,
+      "sha256": "628f96552e0ded3283136124a48e5e8367a63b2d2bc46622fef89eb90dde1390"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed42_cap100000_tile128/proposed_trust_priority_classes.tif",
+      "size_bytes": 39975,
+      "sha256": "7a44419b7a4148dddc172c58a9b5be8c975097278fdc5f66b736e08ddf2181e6"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed42_cap100000_tile128/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 870056,
+      "sha256": "da86baadef532878cc11a58817e133adc9ab7c6283cf73a5c460371a255c0a2e"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed42_cap100000_tile128/run_summary.json",
+      "size_bytes": 2876,
+      "sha256": "6b541e8b63026c5fff9716cf4417d85a81e86f8709c9c71d21238fc5a5eb3e9a"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed42_cap100000_tile128/stderr.log",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed42_cap100000_tile128/stdout.log",
+      "size_bytes": 2876,
+      "sha256": "6b541e8b63026c5fff9716cf4417d85a81e86f8709c9c71d21238fc5a5eb3e9a"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_seed42_cap100000_tile128/valid_pixel_mask.tif",
+      "size_bytes": 6726,
+      "sha256": "137cfc0449f74194f9b425f4bd89be2e4f53daf949c7e7ded2faf8bb81e50a3f"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_tile256_cap100000_tile256/baseline_rms_mean_std.tif",
+      "size_bytes": 1184932,
+      "sha256": "670631855276849ded05d447972ad7e6b8c3cff4f2320b8e6f197e0bcbe9276a"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_tile256_cap100000_tile256/proposed_trust_priority_classes.tif",
+      "size_bytes": 35799,
+      "sha256": "16d00d25acc20a1784706f664cfe3bf40143bd998dbc23a443ea0853b97fb7c5"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_tile256_cap100000_tile256/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 832512,
+      "sha256": "045426cc463f74617b6f3956011e9c830e70ef8421e9f43af1a6487576a62319"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_tile256_cap100000_tile256/run_summary.json",
+      "size_bytes": 2883,
+      "sha256": "bbd03ae408064df1cf6f515d39a4b0ac40f1a18de724b83eb75603a453468a78"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_tile256_cap100000_tile256/stderr.log",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_tile256_cap100000_tile256/stdout.log",
+      "size_bytes": 2883,
+      "sha256": "bbd03ae408064df1cf6f515d39a4b0ac40f1a18de724b83eb75603a453468a78"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneA_tile256_cap100000_tile256/valid_pixel_mask.tif",
+      "size_bytes": 6726,
+      "sha256": "48164b7dc8af72e9ac27b2a78e6ac95e69e932654170ea2a2ecb07b4a098deef"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity25k_cap25000_tile128/baseline_rms_mean_std.tif",
+      "size_bytes": 1280682,
+      "sha256": "da00eb3ee574af520cd3bfdf249a277d79a36dc88e80a2f27e530a4cf389d801"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity25k_cap25000_tile128/proposed_trust_priority_classes.tif",
+      "size_bytes": 42201,
+      "sha256": "1b97389c5fdfcec2c31035d543c7dd608c48238dc3a9bc33a7b089111dc5423a"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity25k_cap25000_tile128/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 920182,
+      "sha256": "5022a66e1e3733eb513e9cc6bd4ee56531d29d195cbe80f8c1ac0e6f7e1f9051"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity25k_cap25000_tile128/run_summary.json",
+      "size_bytes": 2884,
+      "sha256": "d99a2c710bfe3560b12e91a66fc23afccce51beca75564716e63fca3ad420c07"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity25k_cap25000_tile128/stderr.log",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity25k_cap25000_tile128/stdout.log",
+      "size_bytes": 2884,
+      "sha256": "d99a2c710bfe3560b12e91a66fc23afccce51beca75564716e63fca3ad420c07"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity25k_cap25000_tile128/valid_pixel_mask.tif",
+      "size_bytes": 5150,
+      "sha256": "539c2a992e9e63350b6ba73b42e628abed2afaa8f603d93c1be01486bd4323ce"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity50k_cap50000_tile128/baseline_rms_mean_std.tif",
+      "size_bytes": 1280682,
+      "sha256": "da00eb3ee574af520cd3bfdf249a277d79a36dc88e80a2f27e530a4cf389d801"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity50k_cap50000_tile128/proposed_trust_priority_classes.tif",
+      "size_bytes": 41895,
+      "sha256": "54f6a315d52cf7af7574ee996f8d026ae5d027d22582a171f5efe8c79113349b"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity50k_cap50000_tile128/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 920147,
+      "sha256": "182786c311a263e9f6952c8348d9f88ac41be8fb8fe1114225ca048e9bf129c6"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity50k_cap50000_tile128/run_summary.json",
+      "size_bytes": 2884,
+      "sha256": "3b688f299dbf2fd5b41ad1eaacba284294821289817915d33d35b99c90be85b1"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity50k_cap50000_tile128/stderr.log",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity50k_cap50000_tile128/stdout.log",
+      "size_bytes": 2884,
+      "sha256": "3b688f299dbf2fd5b41ad1eaacba284294821289817915d33d35b99c90be85b1"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_capacity50k_cap50000_tile128/valid_pixel_mask.tif",
+      "size_bytes": 5150,
+      "sha256": "539c2a992e9e63350b6ba73b42e628abed2afaa8f603d93c1be01486bd4323ce"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed314159_cap100000_tile128/baseline_rms_mean_std.tif",
+      "size_bytes": 1280682,
+      "sha256": "da00eb3ee574af520cd3bfdf249a277d79a36dc88e80a2f27e530a4cf389d801"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed314159_cap100000_tile128/proposed_trust_priority_classes.tif",
+      "size_bytes": 41905,
+      "sha256": "0ad97e844adb8224a8caec1d15d0fd670783f87c59cf4daba601aeae8f78c8c3"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed314159_cap100000_tile128/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 919705,
+      "sha256": "444053c48727b1950032497010693e6005acc980f265df46560754ac2154ec0f"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed314159_cap100000_tile128/run_summary.json",
+      "size_bytes": 2888,
+      "sha256": "3a7aef979338f6f00376524aa2bb601dbd36f1b77b3fd45024205c862287312a"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed314159_cap100000_tile128/stderr.log",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed314159_cap100000_tile128/stdout.log",
+      "size_bytes": 2888,
+      "sha256": "3a7aef979338f6f00376524aa2bb601dbd36f1b77b3fd45024205c862287312a"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed314159_cap100000_tile128/valid_pixel_mask.tif",
+      "size_bytes": 5150,
+      "sha256": "539c2a992e9e63350b6ba73b42e628abed2afaa8f603d93c1be01486bd4323ce"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed42_cap100000_tile128/baseline_rms_mean_std.tif",
+      "size_bytes": 1280682,
+      "sha256": "da00eb3ee574af520cd3bfdf249a277d79a36dc88e80a2f27e530a4cf389d801"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed42_cap100000_tile128/proposed_trust_priority_classes.tif",
+      "size_bytes": 41859,
+      "sha256": "664cd8f58c5bba3da66794459dc0079ed0f7d3e0926ab50885ea6fee7f216481"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed42_cap100000_tile128/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 920156,
+      "sha256": "54cdb59200b855bbd1f775e0202368e2b5235979bf494d6966bb1047080f7f8c"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed42_cap100000_tile128/run_summary.json",
+      "size_bytes": 2885,
+      "sha256": "cae27348fbea44d645e3edbcddc1f45894aa188a7fb69754b6e82b0a6b0c6c1f"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed42_cap100000_tile128/stderr.log",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed42_cap100000_tile128/stdout.log",
+      "size_bytes": 2885,
+      "sha256": "cae27348fbea44d645e3edbcddc1f45894aa188a7fb69754b6e82b0a6b0c6c1f"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_seed42_cap100000_tile128/valid_pixel_mask.tif",
+      "size_bytes": 5150,
+      "sha256": "539c2a992e9e63350b6ba73b42e628abed2afaa8f603d93c1be01486bd4323ce"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_tile256_cap100000_tile256/baseline_rms_mean_std.tif",
+      "size_bytes": 1280517,
+      "sha256": "d42a73e5ae56124af658c986d6baf6ce5568fef285b7805db77dfbda72ada033"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_tile256_cap100000_tile256/proposed_trust_priority_classes.tif",
+      "size_bytes": 40574,
+      "sha256": "f76c60af14e12acaf5740a589e71a324bfbe0b63a92749d76969e59ae98d0dec"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_tile256_cap100000_tile256/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 905303,
+      "sha256": "92af37b1cf33f9512b392c57e1635d1df2a409065ca231fb1b5f940fdf7d1ff1"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_tile256_cap100000_tile256/run_summary.json",
+      "size_bytes": 2889,
+      "sha256": "d370deb671b5ebd2294bb37431ce2e83f945143bd0e09a49b0bed2b78f6aed45"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_tile256_cap100000_tile256/stderr.log",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_tile256_cap100000_tile256/stdout.log",
+      "size_bytes": 2889,
+      "sha256": "d370deb671b5ebd2294bb37431ce2e83f945143bd0e09a49b0bed2b78f6aed45"
+    },
+    {
+      "path": "03_robustness_testing/runs/sceneB_tile256_cap100000_tile256/valid_pixel_mask.tif",
+      "size_bytes": 5150,
+      "sha256": "cf9b12dd43465b8b71671a51397ea06537f7e0337c133e3335098753f1d66121"
+    },
+    {
+      "path": "03_robustness_testing/sensitivity_runs.csv",
+      "size_bytes": 4203,
+      "sha256": "a4e4ccd1c09b93cf1d6fa27588c41d386627e25657c0f7dd77ab6fcebfdffaad"
+    },
+    {
+      "path": "03_robustness_testing/threshold_zone_sensitivity.csv",
+      "size_bytes": 3440,
+      "sha256": "55e1ea6b55a1430a3cf0b07ebec4c638b68752755fd10ec047ef873977103880"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/geojson_quality_control.json",
+      "size_bytes": 791,
+      "sha256": "94d77152cdaedbad88ecc62c0a40e1f1cccb3b610595ec89b4388bf7e8c57a6b"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/inspection_budget.csv",
+      "size_bytes": 497,
+      "sha256": "36f91c3056dbf7312948676006714c1106a247b14f0dda3e4f37e84a9796a7ec"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/manifest.json",
+      "size_bytes": 653,
+      "sha256": "8bf888c44e047a16acb5a6e25cacfd1f75c1eae81eb9f91decb26ad85b31b8d0"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/metrics.json",
+      "size_bytes": 1348,
+      "sha256": "44e646ad58568c7c2217b530e995e7824c2fe3b2d1769fd3097ca9ec5d4d115e"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/metrics_engine_raw.json",
+      "size_bytes": 233,
+      "sha256": "9e7cf93276b390879e5da202416dd2b4a392af2f4c09fc4b6bf8cca89e22431a"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/priority_map.tif",
+      "size_bytes": 55066,
+      "sha256": "c382d358afb5a5aec3f190f3b7331e54a1ebed20caeb7327c78231d2b8149f76"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/retained_p95_zone_mask.tif",
+      "size_bytes": 7083,
+      "sha256": "c6abf01ded76a396e91b979b1cbefccb6c35c329715ae3132439211cac8499d7"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/risk_map.tif",
+      "size_bytes": 1334312,
+      "sha256": "7da58b5f625faf9b2a922dd34df280eeccff3cd5cdf2b51d7f7f431749795393"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/scene_statistics.json",
+      "size_bytes": 1086,
+      "sha256": "82a97602421ece593720866d9c0b59daa345f46e533d4d855379e32fc0c57dca"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/spectral_evidence.csv",
+      "size_bytes": 43178,
+      "sha256": "09633675e016cd9be7d0c97fa46e2a111640f9b976b86d06270d013f4323d7c0"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/zones.csv",
+      "size_bytes": 51399,
+      "sha256": "7cfa4eee6274c18c2b2334d39547b85a5bf234926b6d32e9e5ee4961021e4ceb"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/zones.geojson",
+      "size_bytes": 769402,
+      "sha256": "d61c514bff92e87125bfffa417cbf57f9cbcac00fff7c7ca381e775447220e18"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/zones_engine_native.geojson",
+      "size_bytes": 312884,
+      "sha256": "1853620b381fe20bfb24f82c53738d731fdcea2601f7d88cc3dbac22da489f8f"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/planet_tanager_20250501_143138_87_4001/zones_reconstructed.csv",
+      "size_bytes": 29865,
+      "sha256": "4d11b5f4ac019c2a0c608852664f485975955e60d87efc4e4886967f35d2354a"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/scene_B_live_matrix_metadata.json",
+      "size_bytes": 4501,
+      "sha256": "d066e4869484f0e7a57c918d9dd32182ea337369fb15a29c7a8aafb6680b56dc"
+    },
+    {
+      "path": "04_live_matrix_second_scene/AGRQ-TANAGER-SECOND-SCENE-20250501-32B-LM-20261127/tanager_scene_B_32band_input.tif",
+      "size_bytes": 34461919,
+      "sha256": "3d90140ac255de00e16b8cefc57b11bd640cff257357b1d73c97e8df585b6f21"
+    },
+    {
+      "path": "04_live_matrix_second_scene/run_live_matrix_scene_b.py",
+      "size_bytes": 11448,
+      "sha256": "c908d5531888cb8754ffd319198f4f805809580dc9a9ff0d60aa60f2d5b05f9b"
+    },
+    {
+      "path": "04_live_matrix_second_scene/scene_B_proposed_trust/baseline_rms_mean_std.tif",
+      "size_bytes": 1280682,
+      "sha256": "da00eb3ee574af520cd3bfdf249a277d79a36dc88e80a2f27e530a4cf389d801"
+    },
+    {
+      "path": "04_live_matrix_second_scene/scene_B_proposed_trust/proposed_trust_priority_classes.tif",
+      "size_bytes": 41853,
+      "sha256": "86018dad4541554ea685e6021d3658afd3fff86b5c4b73ca869b07e92b5b6cf1"
+    },
+    {
+      "path": "04_live_matrix_second_scene/scene_B_proposed_trust/proposed_trust_rms_median_mad_tile_normalized.tif",
+      "size_bytes": 920040,
+      "sha256": "0c28e4337f01e6d759b82defd265e38646ac165c72b9eb20f47d8b3fbf3aabb0"
+    },
+    {
+      "path": "04_live_matrix_second_scene/scene_B_proposed_trust/run_summary.json",
+      "size_bytes": 2888,
+      "sha256": "ce1ed52def88b4a54c88ecd95e3896950d11fe95e4683cd326d1dec820589256"
+    },
+    {
+      "path": "04_live_matrix_second_scene/scene_B_proposed_trust/valid_pixel_mask.tif",
+      "size_bytes": 5150,
+      "sha256": "539c2a992e9e63350b6ba73b42e628abed2afaa8f603d93c1be01486bd4323ce"
+    },
+    {
+      "path": "05_agricultural_validation/candidate_field_inspection_map_not_crop_confirmation.png",
+      "size_bytes": 226262,
+      "sha256": "8a706f600f33cb578e923755d2aeff3cbadfbea4afb1f9d7fc094ae7b1533982"
+    },
+    {
+      "path": "05_agricultural_validation/candidate_inspection_map_metadata.json",
+      "size_bytes": 1856,
+      "sha256": "48d2cefc4ef18e9efd0cf82b4b7b2d3ed8318adc5686caed3d14a142a3d2dd42"
+    },
+    {
+      "path": "05_agricultural_validation/create_candidate_inspection_map.py",
+      "size_bytes": 4157,
+      "sha256": "c5e83869fce325f8a10fcd311170d807772a95b0dcd4ebe9e570eb5df3deb51c"
+    },
+    {
+      "path": "05_agricultural_validation/field_validation_data_template.csv",
+      "size_bytes": 588,
+      "sha256": "ab42d5517bec229cf47720e02f9ef5e6e59666f2b966c6d73784bc50ed5b350a"
+    },
+    {
+      "path": "05_agricultural_validation/field_validation_protocol.md",
+      "size_bytes": 7469,
+      "sha256": "7e00ef86c8d8ec6aebd421a8852ba74009eec6a1c9ccaa51e72d7649604ae5d8"
+    },
+    {
+      "path": "05_agricultural_validation/reference_data_inventory.csv",
+      "size_bytes": 3477,
+      "sha256": "37f3568fef87ba1253cd6846ebf150269cec71cdc8350c00cd615f7585c30a7e"
+    },
+    {
+      "path": "05_agricultural_validation/scene_A_inspection_candidate_classes.tif",
+      "size_bytes": 23916,
+      "sha256": "4542bb492f49f8c4393877faa273c897d7afec9c7525601adaff64b6c4a51907"
+    },
+    {
+      "path": "05_agricultural_validation/scene_B_inspection_candidate_classes.tif",
+      "size_bytes": 19186,
+      "sha256": "cc8c634202e45b396ba9b899be070e4aed627e6cb1079e1226ec8a6e90604706"
+    },
+    {
+      "path": "metadata/build_reproducibility_manifest.py",
+      "size_bytes": 8500,
+      "sha256": "c9a99d8b3a6cc32898abee52521d06407d07d5e560f2316a56a2edcffaa875f5"
+    },
+    {
+      "path": "metadata/proposed_trust_inspired_new_implementation_not_original.py",
+      "size_bytes": 21039,
+      "sha256": "cac2e10d23e09cb14c7b66b8262949e367de185bd16534737841889422fae890"
+    },
+    {
+      "path": "metadata/reference_sources.md",
+      "size_bytes": 6018,
+      "sha256": "af827efac150e9449323bc9e3b6e4f81b8de2462f9c367d739a948c8dc97810f"
+    },
+    {
+      "path": "reports/AgriSpectra-Q_Independent_Scene_Testing_Report_AR.md",
+      "size_bytes": 29657,
+      "sha256": "0d2a57ceb088e0f5987ef73b59492d6ea9034d5e91356429c319838680c70811"
+    }
+  ],
+  "tracked_advanced_validation_file_count_before_manifest": 145,
+  "archive_policy": "ZIP archive is generated after this manifest and is intentionally excluded from the file-hash inventory to avoid self-reference; this manifest likewise does not hash itself."
+}

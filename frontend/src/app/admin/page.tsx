@@ -86,6 +86,7 @@ interface LiveRunInfo {
   scenes:       LiveRunScene[]
   disk_kb:      number
   already_demo: boolean
+  sensor:       'enmap' | 'planet_tanager'
 }
 
 // ── Config ────────────────────────────────────────────────────────────────────
@@ -465,12 +466,15 @@ function DemoSceneCard({
 
 function LiveRunCard({
   run, onSetDemo, promoting,
-}: { run: LiveRunInfo; onSetDemo: (runId: string, scenes: string[]) => void; promoting: boolean }) {
+}: { run: LiveRunInfo; onSetDemo: (runId: string, scenes: string[], sensor: string) => void; promoting: boolean }) {
   const [open,    setOpen]    = useState(false)
   const [selScenes, setSelScenes] = useState<string[]>(run.scenes.map(s => s.scene))
 
   const toggle = (name: string) =>
     setSelScenes(prev => prev.includes(name) ? prev.filter(s => s !== name) : [...prev, name])
+  
+  const sensorLabel = run.sensor === 'planet_tanager' ? 'Tanager' : 'EnMAP'
+  const sensorColor = run.sensor === 'planet_tanager' ? 'text-teal-600' : 'text-primary-600'
 
   return (
     <div className={`bg-white rounded-xl border transition-all ${run.already_demo ? 'border-emerald-200' : 'border-surface-200'}`}>
@@ -481,6 +485,9 @@ function LiveRunCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <code className="text-sm font-mono font-semibold text-surface-800">{run.run_id}</code>
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${sensorColor} bg-surface-50 border border-surface-200`}>
+              {sensorLabel}
+            </span>
             <StatusBadge status={run.status} />
             {run.already_demo && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -501,7 +508,7 @@ function LiveRunCard({
           </div>
         </div>
         <button
-          onClick={() => onSetDemo(run.run_id, selScenes)}
+          onClick={() => onSetDemo(run.run_id, selScenes, run.sensor)}
           disabled={promoting || selScenes.length === 0}
           className="inline-flex items-center gap-1.5 py-1.5 px-3 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-40 flex-shrink-0">
           {promoting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Star className="w-3.5 h-3.5" />}
@@ -608,17 +615,17 @@ export default function AdminPage() {
     } catch (e) { showToast(e instanceof Error ? e.message : 'Delete failed', false) }
   }
 
-  const handleSetDemo = async (runId: string, scenes: string[]) => {
+  const handleSetDemo = async (runId: string, scenes: string[], sensor: string) => {
     setPromoting(runId)
     try {
       const res = await fetch(`${API_BASE}/api/admin/demo/set`, {
         method: 'POST',
         headers: HEADERS,
-        body: JSON.stringify({ run_id: runId, scenes }),
+        body: JSON.stringify({ run_id: runId, scenes, sensor }),
       })
       const body = await res.json()
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
-      showToast(`✅ ${scenes.length} scene(s) from ${runId} set as demo`, true)
+      showToast(`✅ ${scenes.length} ${sensor === 'planet_tanager' ? 'Tanager' : 'EnMAP'} scene(s) from ${runId} set as demo`, true)
       await loadDemo()
     } catch (e) { showToast(e instanceof Error ? e.message : 'Failed', false) }
     finally { setPromoting(null) }

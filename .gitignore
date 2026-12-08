@@ -66,3 +66,7 @@ notebooks/*.executed.ipynb
 
 # -- Bob editor internal files --
 .bob/
+
+# -- Local integration packages / advanced validation work-in-progress --
+# Contains large TIF rasters, long-path validation runs, and internal docs.
+integrations/

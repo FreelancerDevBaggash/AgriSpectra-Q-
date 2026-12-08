@@ -211,13 +211,13 @@ export default function HomePage() {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                 Run Live Analysis
               </Link>
+              <Link href="/sensor-upload" className="btn inline-flex items-center gap-2 px-5 py-2.5 text-sm border border-emerald-400/50 text-emerald-300 rounded-lg hover:bg-emerald-500/15 hover:text-emerald-200 hover:border-emerald-400/80 transition-all font-semibold">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Upload a Scene
+              </Link>
               <Link href="/results" className="btn inline-flex items-center gap-2 px-5 py-2.5 text-sm border border-white/30 text-white/80 rounded-lg hover:bg-white/10 hover:text-white hover:border-white/60 transition-all">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
                 See Benchmark Results
-              </Link>
-              <Link href="/tanager" className="btn inline-flex items-center gap-2 px-5 py-2.5 text-sm border border-white/30 text-white/80 rounded-lg hover:bg-white/10 hover:text-white hover:border-white/60 transition-all">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-                Tanager Experiment
               </Link>
             </div>
 
